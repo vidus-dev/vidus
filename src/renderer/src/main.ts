@@ -1,0 +1,1199 @@
+import './styles.css'
+import { Editor, type EditorStatus } from './editor/editor'
+import { FONT_OPTIONS, FONT_SIZES, loadSettings, saveSettings } from './editor/editor-settings'
+import {
+  DockManager,
+  type SerializedLayout,
+  type ViewContext,
+  type ViewRegistry
+} from './workbench/dock'
+import { ExplorerView } from './workbench/explorer'
+import { AgentPanel } from './workbench/agent-panel'
+import { TerminalPanel } from './workbench/terminal-panel'
+import { FileService, baseName, joinPath } from './services/file-service'
+import { QuickOpen } from './workbench/quick-open'
+import { DiagnosticsStore } from './services/diagnostics'
+import { ProblemsPanel } from './workbench/problems-panel'
+import { SymbolsPanel } from './workbench/symbols-panel'
+import { SettingsPanel } from './workbench/settings-panel'
+import { WelcomePanel } from './workbench/welcome-panel'
+import { getLanguageId, getTreeSitterGrammar } from './lang/languages'
+import type { CompletionItem } from './lang/completion'
+import { applyLspEdits, type LspTextEdit } from './lang/lsp-edits'
+import { CommandRegistry } from './services/commands'
+import { KeybindingService } from './services/keybindings'
+import { CommandPalette } from './workbench/command-palette'
+import { ThemeService, THEMES } from './services/theme-service'
+import { showContextMenu } from './workbench/context-menu'
+import { toasts } from './workbench/notifications'
+import { debugService } from './services/debug-service'
+import { DebugPanel } from './workbench/debug-panel'
+
+const app = document.getElementById('app')!
+
+app.innerHTML = `
+  <div class="topbar">
+    <div class="topbar__left">
+      <span class="brand">vidus</span>
+      <span class="muted topbar__ws" id="workspace">no folder</span>
+    </div>
+    <button class="omnibox" id="omnibox" type="button" title="Search & commands (Ctrl/⌘+K)">
+      <span class="omnibox__icon">⌕</span>
+      <span class="omnibox__text">Ask Vidus anything…</span>
+      <span class="omnibox__kbd">⌘K</span>
+    </button>
+    <div class="topbar__right">
+      <button class="chip" id="newfile" type="button" title="New file (Ctrl+N)">＋ New</button>
+      <button class="chip" id="run" type="button" title="Run current file (Ctrl+F5)">▶ Run</button>
+    </div>
+  </div>
+
+  <aside class="activitybar" id="activitybar"></aside>
+
+  <main class="stage" id="stage"></main>
+
+  <footer class="statusbar">
+    <span class="muted" id="pos">Ln 1, Col 1</span>
+    <button class="statusbar__btn" id="problems" type="button" title="Problems"></button>
+    <div class="statusbar__group">
+      <span class="muted" id="lang"></span>
+      <span class="muted" id="eol"></span>
+      <select id="font" class="ctl" title="Editor font"></select>
+      <select id="size" class="ctl" title="Font size"></select>
+      <button class="statusbar__btn" id="theme" type="button" title="Color theme"></button>
+      <span class="muted" id="env"></span>
+    </div>
+  </footer>
+`
+
+const stage = document.getElementById('stage')!
+const posEl = document.getElementById('pos')!
+const langEl = document.getElementById('lang')!
+const eolEl = document.getElementById('eol')!
+const envEl = document.getElementById('env')!
+const workspaceEl = document.getElementById('workspace')!
+
+const settings = loadSettings()
+const fileService = new FileService()
+const themeService = new ThemeService()
+
+const themeBtn = document.getElementById('theme')!
+
+/** Open the color-theme picker anchored at a point (or the status-bar button). */
+function openThemePicker(x?: number, y?: number): void {
+  const rect = themeBtn.getBoundingClientRect()
+  const current = themeService.current()
+  showContextMenu(
+    x ?? rect.left,
+    y ?? rect.top,
+    THEMES.map((t) => ({
+      label: t.label,
+      checked: t.id === current,
+      run: () => themeService.set(t.id)
+    }))
+  )
+}
+
+function refreshThemeLabel(): void {
+  themeBtn.textContent = `◑ ${themeService.currentLabel()}`
+}
+refreshThemeLabel()
+themeBtn.addEventListener('click', () => openThemePicker())
+window.addEventListener('vidus:theme', refreshThemeLabel)
+
+function setStatus(s: EditorStatus): void {
+  let text = `Ln ${s.line + 1}, Col ${s.column + 1}`
+  if (s.cursors > 1) text += ` · ${s.cursors} cursors`
+  if (s.selected > 0) text += ` · ${s.selected} selected`
+  posEl.textContent = text
+  langEl.textContent = s.languageId
+  eolEl.textContent = s.eol
+}
+
+function setWorkspaceLabel(root: string): void {
+  workspaceEl.textContent = baseName(root)
+  workspaceEl.title = root
+}
+
+// ── LSP helpers ──────────────────────────────────────────────────────────────
+
+function pathToUri(p: string): string {
+  let path = p.replace(/\\/g, '/')
+  if (!path.startsWith('/')) path = `/${path}` // C:/x → /C:/x
+  return `file://${encodeURI(path)}`
+}
+
+function fileDir(p: string): string {
+  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))
+  return i >= 0 ? p.slice(0, i) : ''
+}
+
+/** Inverse of pathToUri — best-effort, for diagnostics whose file isn't open. */
+function uriToPath(uri: string): string {
+  let p = decodeURI(uri.replace(/^file:\/\//, ''))
+  if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1) // /C:/x → C:/x
+  return p
+}
+
+/** The precise languageId a TS/Python server expects (distinguishes JSX/TSX). */
+function lspLanguageId(path: string): string {
+  const ext = path.split('.').pop()?.toLowerCase()
+  if (ext === 'tsx') return 'typescriptreact'
+  if (ext === 'jsx') return 'javascriptreact'
+  if (ext === 'ts' || ext === 'mts' || ext === 'cts') return 'typescript'
+  if (ext === 'js' || ext === 'mjs' || ext === 'cjs') return 'javascript'
+  if (ext === 'py' || ext === 'pyw') return 'python'
+  return 'plaintext'
+}
+
+const scratch = [
+  '// Vidus — Phase 4: files & the explorer.',
+  '//',
+  '//  • click "Open Folder" in the Explorer panel (left)',
+  '//  • click any file in the tree to open it in a tab here',
+  '//  • edit it — the tab shows a ● when there are unsaved changes',
+  '//  • press Ctrl+S to save back to disk',
+  '//',
+  '// This is a scratch buffer (not a file). Open a real file to edit it.',
+  ''
+].join('\n')
+
+const editors: Editor[] = []
+let activeEditor: Editor | null = null
+
+/** Path-aware handle to the focused editor, for Save As / Run File commands. */
+interface EditorHandle {
+  getPath(): string | undefined
+  /** Save to disk, prompting Save As when the buffer is untitled. Returns the path or undefined if cancelled. */
+  save(): Promise<string | undefined>
+  /** Always prompt for a new location. */
+  saveAs(): Promise<string | undefined>
+}
+let activeHandle: EditorHandle | null = null
+
+/**
+ * Open file editors register a reconciler so they can react when their file
+ * changes on disk (external edit, git, or the agent). Keyed reconcilers receive
+ * the set of changed paths (normalized for cross-platform comparison).
+ */
+const fileReconcilers = new Set<(changed: Set<string>) => void>()
+const normPath = (p: string): string => p.replace(/\\/g, '/').toLowerCase()
+
+// Open file editors by path (for "reveal at position" from Problems / go-to-def),
+// uri↔path for diagnostics, and reveals queued until a file finishes loading.
+const editorsByPath = new Map<string, Editor>()
+const pathByUri = new Map<string, string>()
+const pendingReveals = new Map<string, { line: number; col: number }>()
+const diagnostics = new DiagnosticsStore()
+
+// Observers notified when the active editor changes or its content edits (Symbols panel).
+const activeEditorListeners = new Set<() => void>()
+function notifyActiveEditor(): void {
+  for (const cb of activeEditorListeners) cb()
+}
+
+/** Open `path` (or focus it) and move the caret to (line, col), even if it's still loading. */
+function openAt(path: string, line: number, col: number): void {
+  dock.openFile(path, baseName(path))
+  const ed = editorsByPath.get(path)
+  if (ed) ed.revealPosition(line, col)
+  else pendingReveals.set(path, { line, col })
+}
+
+/** F12: ask the language server for the definition and jump there. */
+async function goToDefinition(uri: string, line: number, character: number): Promise<void> {
+  const lsp = window.vidus?.lsp
+  if (!lsp) return
+  const loc = await lsp.definition({ uri, line, character })
+  if (!loc) {
+    toasts.info('No definition found.')
+    return
+  }
+  openAt(loc.path, loc.line, loc.character)
+}
+
+/** F2: prompt for a new name and apply the server's workspace-wide rename edits. */
+async function renameSymbol(uri: string, line: number, character: number): Promise<void> {
+  const lsp = window.vidus?.lsp
+  if (!lsp) return
+  const newName = window.prompt('Rename symbol to:')?.trim()
+  if (!newName) return
+  const changes = await lsp.rename({ uri, line, character, newName })
+  if (!changes || changes.length === 0) {
+    toasts.info('Nothing to rename, or the server declined.')
+    return
+  }
+  let touched = 0
+  let edits = 0
+  for (const change of changes) {
+    edits += change.edits.length
+    const open = editorsByPath.get(change.path)
+    if (open) {
+      open.applyTextEdits(change.edits as LspTextEdit[]) // undoable; user saves
+    } else {
+      try {
+        const text = await fileService.readFile(change.path)
+        await fileService.writeFile(change.path, applyLspEdits(text, change.edits as LspTextEdit[]))
+      } catch {
+        continue // unreadable/locked — skip this file
+      }
+    }
+    touched++
+  }
+  toasts.success(`Renamed across ${touched} file${touched === 1 ? '' : 's'} (${edits} edits).`)
+}
+
+/** The shell command that runs a file of the given path, or null if unknown. */
+function runCommandForPath(path: string): string | null {
+  const ext = path.split('.').pop()?.toLowerCase()
+  const q = `"${path}"`
+  switch (ext) {
+    case 'py':
+    case 'pyw':
+      return `python ${q}`
+    case 'js':
+    case 'mjs':
+    case 'cjs':
+      return `node ${q}`
+    case 'ts':
+    case 'mts':
+    case 'cts':
+      return `npx -y tsx ${q}`
+    case 'sh':
+      return `bash ${q}`
+    case 'rb':
+      return `ruby ${q}`
+    case 'go':
+      return `go run ${q}`
+    default:
+      return null
+  }
+}
+
+// ── Views ───────────────────────────────────────────────────────────────────
+
+const registry: ViewRegistry = {
+  editor: {
+    mount(container, ctx: ViewContext) {
+      const lsp = window.vidus?.lsp
+      let path = typeof ctx.params?.path === 'string' ? ctx.params.path : undefined
+      const isScratch = ctx.params?.scratch === true
+
+      // LSP is wired only for files opened with a path at mount (the common
+      // case). A New File saved later via Save As gets full LSP when reopened.
+      const hasInitialPath = Boolean(path)
+      const uri = path ? pathToUri(path) : ''
+      const lspLang = path ? lspLanguageId(path) : ''
+      const root = path ? localStorage.getItem('vidus.workspace') || fileDir(path) : ''
+      let lspAvailable = false
+      let version = 1
+      let changeTimer: number | undefined
+      let diagUnsub: (() => void) | null = null
+      let dirty = false
+      let conflictPending = false
+
+      const persist = async (target: string): Promise<void> => {
+        await fileService.writeFile(target, ed.getText())
+        ed.markClean()
+        dirty = false
+        ctx.setDirty(false)
+      }
+
+      // Prompt for a location, retarget this editor to it (title, language,
+      // grammar, persisted params), and write the current contents.
+      const saveAs = async (): Promise<string | undefined> => {
+        const chosen = await fileService.saveFileDialog(path ? baseName(path) : 'untitled.txt')
+        if (!chosen) return undefined
+        path = chosen
+        editorsByPath.set(chosen, ed)
+        ctx.setParams({ path: chosen })
+        ctx.setTitle(baseName(chosen))
+        ed.setLanguageId(getLanguageId(chosen))
+        ed.setGrammar(getTreeSitterGrammar(chosen))
+        await persist(chosen)
+        return chosen
+      }
+
+      // Save to the current path, or prompt Save As for an untitled buffer.
+      const save = async (): Promise<string | undefined> => {
+        if (!path) return saveAs()
+        await persist(path)
+        return path
+      }
+
+      const ed = new Editor(container, {
+        initialText: path ? '' : isScratch ? scratch : '',
+        fontFamily: settings.fontFamily,
+        fontSize: settings.fontSize,
+        languageId: path ? getLanguageId(path) : isScratch ? 'typescript' : 'plaintext',
+        grammar: path ? getTreeSitterGrammar(path) : isScratch ? 'typescript' : null,
+        onStatus: setStatus,
+        onFocus: () => {
+          activeEditor = ed
+          activeHandle = { getPath: () => path, save, saveAs }
+          notifyActiveEditor()
+        },
+        onModified: () => {
+          dirty = true
+          ctx.setDirty(true)
+        },
+        onSave: () => void save(),
+        onSaveAs: () => void saveAs(),
+        onChange: () => {
+          notifyActiveEditor() // refresh the symbols outline
+          if (hasInitialPath && lsp && lspAvailable) {
+            if (changeTimer) window.clearTimeout(changeTimer)
+            changeTimer = window.setTimeout(() => {
+              void lsp.didChange({ uri, version: ++version, text: ed.getText() })
+            }, 250)
+          }
+        },
+        lspComplete:
+          hasInitialPath && lsp
+            ? async (line, character) => {
+                if (!lspAvailable) return []
+                const items = await lsp.completion({ uri, line, character })
+                return items.map((it) => ({
+                  label: it.label,
+                  kind: it.kind as CompletionItem['kind'],
+                  insertText: it.insertText
+                }))
+              }
+            : undefined,
+        lspHover:
+          hasInitialPath && lsp
+            ? (line, character) =>
+                lspAvailable ? lsp.hover({ uri, line, character }) : Promise.resolve(null)
+            : undefined,
+        onDefinition:
+          hasInitialPath && lsp
+            ? (line, character) => {
+                if (lspAvailable) void goToDefinition(uri, line, character)
+              }
+            : undefined,
+        onRename:
+          hasInitialPath && lsp
+            ? (line, character) => {
+                if (lspAvailable) void renameSymbol(uri, line, character)
+              }
+            : undefined,
+        lspFormat:
+          hasInitialPath && lsp
+            ? async () => (lspAvailable ? lsp.format({ uri, tabSize: 2 }) : [])
+            : undefined,
+        getBreakpoints: () => (path ? debugService.breakpointsFor(path) : []),
+        onToggleBreakpoint: (line) => {
+          if (path) debugService.toggleBreakpoint(path, line)
+        },
+        getPausedLine: () => (path ? debugService.pausedLineIn(path) : -1)
+      })
+      // Repaint this editor's gutter when breakpoints / the paused line change.
+      const unsubDebug = debugService.subscribe(() => ed.redraw())
+      editors.push(ed)
+      activeEditor = ed
+      activeHandle = { getPath: () => path, save, saveAs }
+
+      container.addEventListener('contextmenu', (e) => {
+        e.preventDefault()
+        ed.focus()
+        showEditorContextMenu(e.clientX, e.clientY)
+      })
+
+      // Reconcile with disk when this file changes externally (git, agent, editor).
+      const reconcile = (changed: Set<string>): void => {
+        const p = path
+        if (!p || !changed.has(normPath(p))) return
+        void fileService
+          .readFile(p)
+          .then(async (disk) => {
+            if (disk === ed.getText()) return // our own save, or no real change
+            if (!dirty) {
+              ed.setText(disk)
+            } else if (!conflictPending) {
+              conflictPending = true
+              const reload = await toasts.confirm(
+                `${baseName(p)} changed on disk, but you have unsaved changes here. Reload from disk and discard your changes?`,
+                { confirmLabel: 'Reload', cancelLabel: 'Keep mine', danger: true }
+              )
+              conflictPending = false
+              if (reload) {
+                ed.setText(disk)
+                dirty = false
+                ctx.setDirty(false)
+              }
+            }
+          })
+          .catch(() => {
+            /* file deleted or unreadable — keep the buffer so the user can re-save */
+          })
+      }
+      fileReconcilers.add(reconcile)
+
+      if (path) {
+        const filePath = path
+        editorsByPath.set(filePath, ed)
+        if (uri) pathByUri.set(uri, filePath)
+        void fileService
+          .readFile(filePath)
+          .then((text) => {
+            ed.setText(text)
+            // Apply a reveal that was queued (e.g. from Problems / go-to-def) before load.
+            const pending = pendingReveals.get(filePath)
+            if (pending) {
+              pendingReveals.delete(filePath)
+              ed.revealPosition(pending.line, pending.col)
+            }
+            if (lsp && uri && root && lspLang !== 'plaintext') {
+              diagUnsub = lsp.onDiagnostics((p) => {
+                if (p.uri === uri) ed.setDiagnostics(p.diagnostics)
+              })
+              void lsp
+                .didOpen({ uri, languageId: lspLang, root, version, text })
+                .then(({ available }) => {
+                  lspAvailable = available
+                })
+            }
+          })
+          .catch((err) =>
+            ed.setText(
+              `// Could not open ${filePath}\n// ${err instanceof Error ? err.message : err}\n`
+            )
+          )
+      }
+
+      return {
+        focus: () => ed.focus(),
+        dispose: () => {
+          if (changeTimer) window.clearTimeout(changeTimer)
+          diagUnsub?.()
+          unsubDebug()
+          if (lspAvailable && lsp) void lsp.didClose(uri)
+          fileReconcilers.delete(reconcile)
+          if (path && editorsByPath.get(path) === ed) editorsByPath.delete(path)
+          if (uri) pathByUri.delete(uri)
+          const i = editors.indexOf(ed)
+          if (i >= 0) editors.splice(i, 1)
+          if (activeEditor === ed) activeEditor = editors[editors.length - 1] ?? null
+          if (activeHandle?.getPath() === path && activeEditor !== ed) activeHandle = null
+          ed.dispose()
+        }
+      }
+    }
+  },
+
+  explorer: {
+    mount(container, ctx: ViewContext) {
+      // The explorer mounts during DockManager construction, before the `dock`
+      // const is assigned — so dock access is guarded and the subscription is
+      // deferred to a microtask (by then `dock` exists).
+      const view = new ExplorerView(container, {
+        fileService,
+        openFile: (p, t) => ctx.openFile(p, t),
+        onRootChange: setWorkspaceLabel,
+        openEditors: () => {
+          try {
+            return dock.listEditors()
+          } catch {
+            return []
+          }
+        },
+        focusEditor: (id) => {
+          try {
+            dock.focusPanel(id)
+          } catch {
+            /* dock not ready */
+          }
+        },
+        closeEditor: (id) => {
+          try {
+            dock.closePanelById(id)
+          } catch {
+            /* dock not ready */
+          }
+        },
+        subscribeEditors: (cb) => {
+          let unsub = (): void => {}
+          queueMicrotask(() => {
+            try {
+              unsub = dock.onLayoutChange(cb)
+              cb() // initial populate now that dock exists
+            } catch {
+              /* dock not ready */
+            }
+          })
+          return () => unsub()
+        },
+        recentFolders: () => recentFolders(),
+        openFolderPath: (path) => applyWorkspace(path)
+      })
+      return { dispose: () => view.dispose() }
+    }
+  },
+
+  agent: {
+    mount(container) {
+      const panel = new AgentPanel(container, {
+        getWorkspaceRoot: () => localStorage.getItem('vidus.workspace')
+      })
+      return { dispose: () => panel.dispose() }
+    }
+  },
+
+  terminal: {
+    mount(container) {
+      const panel = new TerminalPanel(container, {
+        getWorkspaceRoot: () => localStorage.getItem('vidus.workspace')
+      })
+      return { dispose: () => panel.dispose() }
+    }
+  },
+
+  problems: {
+    mount(container) {
+      const panel = new ProblemsPanel(container, {
+        store: diagnostics,
+        open: (uri, line, character) =>
+          openAt(pathByUri.get(uri) ?? uriToPath(uri), line, character),
+        label: (uri) => baseName(pathByUri.get(uri) ?? uriToPath(uri))
+      })
+      return { dispose: () => panel.dispose() }
+    }
+  },
+
+  symbols: {
+    mount(container) {
+      const panel = new SymbolsPanel(container, {
+        getActive: () => {
+          if (!activeEditor) return null
+          const p = activeHandle?.getPath()
+          return { text: activeEditor.getText(), grammar: p ? getTreeSitterGrammar(p) : null }
+        },
+        subscribe: (cb) => {
+          activeEditorListeners.add(cb)
+          return () => activeEditorListeners.delete(cb)
+        },
+        reveal: (line, column) => activeEditor?.revealPosition(line, column)
+      })
+      return { dispose: () => panel.dispose() }
+    }
+  },
+
+  settings: {
+    mount(container) {
+      // Lazy deps: this view may mount (from a persisted layout) before the
+      // composition root finishes wiring services. `buildSettingsDeps` is a hoisted
+      // function and SettingsPanel defers its first render until it returns non-null.
+      const panel = new SettingsPanel(container, () => buildSettingsDeps())
+      return { dispose: () => panel.dispose() }
+    }
+  },
+
+  welcome: {
+    mount(container) {
+      const panel = new WelcomePanel(container, () => buildWelcomeDeps())
+      return { dispose: () => panel.dispose() }
+    }
+  },
+
+  debug: {
+    mount(container) {
+      const panel = new DebugPanel(container, {
+        start: () => void startDebugging(),
+        reveal: (file, line) => openAt(file, line, 0)
+      })
+      return { dispose: () => panel.dispose() }
+    }
+  }
+}
+
+// ── Default layout: Explorer | Editor | Agent ───────────────────────────────
+
+const defaultLayout: SerializedLayout = {
+  root: {
+    kind: 'split',
+    id: 'root',
+    dir: 'col',
+    sizes: [0.72, 0.28],
+    children: [
+      {
+        kind: 'split',
+        id: 'top',
+        dir: 'row',
+        sizes: [0.2, 0.55, 0.25],
+        children: [
+          {
+            kind: 'tabs',
+            id: 'g_explorer',
+            panels: ['p_explorer'],
+            active: 'p_explorer'
+          },
+          {
+            kind: 'tabs',
+            id: 'g_editor',
+            panels: ['p_welcome', 'p_editor'],
+            active: 'p_welcome'
+          },
+          { kind: 'tabs', id: 'g_agent', panels: ['p_agent'], active: 'p_agent' }
+        ]
+      },
+      {
+        kind: 'tabs',
+        id: 'g_terminal',
+        panels: ['p_terminal', 'p_problems'],
+        active: 'p_terminal'
+      }
+    ]
+  },
+  panels: [
+    { id: 'p_explorer', viewType: 'explorer', title: 'Explorer' },
+    { id: 'p_welcome', viewType: 'welcome', title: 'Welcome' },
+    { id: 'p_editor', viewType: 'editor', title: 'scratch', params: { scratch: true } },
+    { id: 'p_agent', viewType: 'agent', title: 'Agent' },
+    { id: 'p_terminal', viewType: 'terminal', title: 'Terminal' },
+    { id: 'p_problems', viewType: 'problems', title: 'Problems' }
+  ]
+}
+
+// Re-authorize a previously-opened workspace for fs access before the Explorer
+// (mounted during dock construction) makes its first read. The IPC message is
+// enqueued ahead of any readDir, so the root is registered in time.
+const restoredRoot = localStorage.getItem('vidus.workspace')
+if (restoredRoot) void fileService.registerRoot(restoredRoot)
+
+const dock = new DockManager(stage, registry, defaultLayout)
+
+// React to external file changes (git, the agent, another editor): refresh the
+// explorer and let each open editor reconcile with disk.
+window.vidus?.fs.onChanged((paths) => {
+  ExplorerView.refreshTrees()
+  const changed = new Set(paths.map(normPath))
+  for (const reconcile of fileReconcilers) reconcile(changed)
+})
+
+// Status-bar problem count, kept in sync with the diagnostics store.
+const problemsEl = document.getElementById('problems')!
+function updateProblems(): void {
+  const { errors, warnings } = diagnostics.counts()
+  problemsEl.textContent = `✕ ${errors}  ⚠ ${warnings}`
+  problemsEl.classList.toggle('has-errors', errors > 0)
+}
+diagnostics.onChange(updateProblems)
+updateProblems()
+problemsEl.addEventListener('click', () => dock.focusOrOpenView('problems', 'Problems'))
+
+document.getElementById('newfile')!.addEventListener('click', () => newFile())
+document.getElementById('run')!.addEventListener('click', () => void runActiveFile())
+
+// ── Activity bar: icon rail that focuses/opens dock panels ───────────────────
+const activitybar = document.getElementById('activitybar')!
+function activityBtn(icon: string, label: string, view: string): HTMLButtonElement {
+  const b = document.createElement('button')
+  b.className = 'activitybar__btn'
+  b.type = 'button'
+  b.title = label
+  b.textContent = icon
+  b.addEventListener('click', () => dock.focusOrOpenView(view, label))
+  return b
+}
+const activityTop = document.createElement('div')
+activityTop.className = 'activitybar__group'
+activityTop.append(
+  activityBtn('⌂', 'Welcome', 'welcome'),
+  activityBtn('☰', 'Explorer', 'explorer'),
+  activityBtn('✦', 'Agent', 'agent'),
+  activityBtn('⦿', 'Debug', 'debug'),
+  activityBtn('❯', 'Terminal', 'terminal'),
+  activityBtn('⚠', 'Problems', 'problems')
+)
+const activityBottom = document.createElement('div')
+activityBottom.className = 'activitybar__group'
+activityBottom.append(activityBtn('⚙', 'Settings', 'settings'))
+activitybar.append(activityTop, activityBottom)
+
+// Stream debugger events into the renderer state; surface engine errors as toasts.
+debugService.init((msg) => toasts.error(msg))
+
+// Guard against losing unsaved work on window close / reload. Electron shows a
+// native confirm dialog when a beforeunload handler cancels the unload.
+window.addEventListener('beforeunload', (e) => {
+  if (dock.hasUnsavedChanges()) {
+    e.preventDefault()
+    e.returnValue = ''
+  }
+})
+
+// Restore the workspace label if a folder was opened previously.
+const savedWorkspace = localStorage.getItem('vidus.workspace')
+if (savedWorkspace) setWorkspaceLabel(savedWorkspace)
+
+// ── Commands + palette ──────────────────────────────────────────────────────
+
+const RECENT_KEY = 'vidus.recentFolders'
+
+function recentFolders(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY)
+    const arr = raw ? JSON.parse(raw) : []
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Make `dir` the active workspace (authorize fs, persist, refresh, record recent). */
+function applyWorkspace(dir: string): void {
+  void fileService.registerRoot(dir)
+  localStorage.setItem('vidus.workspace', dir)
+  setWorkspaceLabel(dir)
+  ExplorerView.refreshAll(dir)
+  const recent = [dir, ...recentFolders().filter((d) => d !== dir)].slice(0, 8)
+  localStorage.setItem(RECENT_KEY, JSON.stringify(recent))
+}
+
+async function openWorkspace(): Promise<void> {
+  const dir = await fileService.openFolder()
+  if (!dir) return
+  applyWorkspace(dir)
+}
+
+/** Open a new, untitled editor tab. Save (Ctrl+S) prompts for a location. */
+function newFile(): void {
+  dock.openView('editor', 'untitled', { isNew: true })
+}
+
+/** Get the most-recent terminal, opening one if none exist. */
+function ensureTerminal(): TerminalPanel {
+  let term = TerminalPanel.latest()
+  if (!term) {
+    dock.openView('terminal', 'Terminal')
+    term = TerminalPanel.latest()
+  }
+  return term!
+}
+
+/** Save the active editor (Save As if untitled), then run it in a terminal. */
+async function runActiveFile(): Promise<void> {
+  const handle = activeHandle
+  if (!handle) return
+  const saved = await handle.save()
+  if (!saved) return
+  const cmd = runCommandForPath(saved)
+  const term = ensureTerminal()
+  void term.runCommand(cmd ?? `echo "Vidus: don't know how to run ${baseName(saved)}"`)
+}
+
+/** F5: start debugging the active file, or continue if already paused (Node, zero-install). */
+async function startDebugging(): Promise<void> {
+  if (debugService.getState() === 'paused') {
+    debugService.continue()
+    return
+  }
+  if (debugService.isActive()) return
+  const handle = activeHandle
+  if (!handle) {
+    toasts.info('Open a file to debug.')
+    return
+  }
+  const saved = await handle.save()
+  if (!saved) return
+  if (!/\.(c|m)?js$/i.test(saved)) {
+    toasts.warn('The debugger runs JavaScript with Node. Open a .js/.mjs/.cjs file.')
+    return
+  }
+  const root = localStorage.getItem('vidus.workspace') || fileDir(saved)
+  dock.focusOrOpenView('debug', 'Debug')
+  await debugService.start(saved, root)
+}
+
+/** F9: toggle a breakpoint on the active editor's current line. */
+function toggleBreakpointAtCaret(): void {
+  const path = activeHandle?.getPath()
+  if (!path || !activeEditor) {
+    toasts.info('Open a file to set breakpoints.')
+    return
+  }
+  debugService.toggleBreakpoint(path, activeEditor.caretLine())
+}
+
+function stepFontSize(delta: number): void {
+  const cur = Number(sizeSel.value)
+  const idx = FONT_SIZES.indexOf(cur)
+  const next = FONT_SIZES[Math.max(0, Math.min(FONT_SIZES.length - 1, idx + delta))]
+  if (next !== cur) {
+    sizeSel.value = String(next)
+    applyFont()
+  }
+}
+
+const commands = new CommandRegistry()
+commands.register({ id: 'file.new', title: 'New File', key: 'Ctrl+N', run: () => newFile() })
+commands.register({ id: 'file.save', title: 'Save', run: () => void activeHandle?.save() })
+commands.register({ id: 'file.saveAs', title: 'Save As…', run: () => void activeHandle?.saveAs() })
+commands.register({
+  id: 'file.run',
+  title: 'Run File (without debugging)',
+  key: 'Ctrl+F5',
+  run: () => void runActiveFile()
+})
+commands.register({
+  id: 'debug.start',
+  title: 'Start / Continue Debugging',
+  key: 'F5',
+  run: () => void startDebugging()
+})
+commands.register({
+  id: 'debug.stop',
+  title: 'Stop Debugging',
+  key: 'Shift+F5',
+  run: () => debugService.stop()
+})
+commands.register({
+  id: 'debug.stepOver',
+  title: 'Debug: Step Over',
+  key: 'F10',
+  run: () => debugService.stepOver()
+})
+commands.register({
+  id: 'debug.stepInto',
+  title: 'Debug: Step Into',
+  key: 'F11',
+  run: () => debugService.stepInto()
+})
+commands.register({
+  id: 'debug.stepOut',
+  title: 'Debug: Step Out',
+  key: 'Shift+F11',
+  run: () => debugService.stepOut()
+})
+commands.register({
+  id: 'debug.toggleBreakpoint',
+  title: 'Toggle Breakpoint',
+  key: 'F9',
+  run: () => toggleBreakpointAtCaret()
+})
+commands.register({
+  id: 'view.debug',
+  title: 'View: Debug',
+  run: () => dock.focusOrOpenView('debug', 'Debug')
+})
+commands.register({ id: 'workspace.open', title: 'Open Folder…', run: () => void openWorkspace() })
+commands.register({ id: 'layout.reset', title: 'Reset Layout', run: () => dock.resetLayout() })
+commands.register({
+  id: 'layout.lock',
+  title: 'Toggle Lock Layout',
+  run: () => {
+    const locked = dock.toggleLock()
+    toasts.info(locked ? 'Layout locked — panels can’t be dragged.' : 'Layout unlocked.')
+  }
+})
+commands.register({
+  id: 'view.explorer',
+  title: 'View: Explorer',
+  run: () => dock.focusOrOpenView('explorer', 'Explorer')
+})
+commands.register({
+  id: 'view.agent',
+  title: 'View: Agent',
+  run: () => dock.focusOrOpenView('agent', 'Agent')
+})
+commands.register({
+  id: 'view.problems',
+  title: 'View: Problems',
+  run: () => dock.focusOrOpenView('problems', 'Problems')
+})
+commands.register({
+  id: 'view.symbols',
+  title: 'View: Symbols',
+  run: () => dock.focusOrOpenView('symbols', 'Symbols')
+})
+commands.register({
+  id: 'view.reopenClosed',
+  title: 'Reopen Closed Tab',
+  key: 'Ctrl+Shift+T',
+  run: () => dock.reopenClosed()
+})
+commands.register({ id: 'editor.find', title: 'Find', run: () => activeEditor?.openFind(false) })
+commands.register({
+  id: 'editor.replace',
+  title: 'Replace',
+  run: () => activeEditor?.openFind(true)
+})
+commands.register({
+  id: 'editor.gotoLine',
+  title: 'Go to Line…',
+  run: () => activeEditor?.gotoLine()
+})
+commands.register({
+  id: 'editor.goToDefinition',
+  title: 'Go to Definition',
+  run: () => activeEditor?.goToDefinitionAtCaret()
+})
+commands.register({
+  id: 'editor.rename',
+  title: 'Rename Symbol',
+  run: () => activeEditor?.renameAtCaret()
+})
+commands.register({
+  id: 'editor.format',
+  title: 'Format Document',
+  run: () => void activeEditor?.format()
+})
+commands.register({
+  id: 'editor.toggleComment',
+  title: 'Toggle Line Comment',
+  run: () => activeEditor?.toggleComment()
+})
+commands.register({
+  id: 'editor.indent',
+  title: 'Indent Lines',
+  run: () => activeEditor?.changeIndent(false)
+})
+commands.register({
+  id: 'editor.outdent',
+  title: 'Outdent Lines',
+  run: () => activeEditor?.changeIndent(true)
+})
+commands.register({
+  id: 'editor.moveLineUp',
+  title: 'Move Line Up',
+  run: () => activeEditor?.moveLines(-1)
+})
+commands.register({
+  id: 'editor.moveLineDown',
+  title: 'Move Line Down',
+  run: () => activeEditor?.moveLines(1)
+})
+commands.register({
+  id: 'editor.duplicateLine',
+  title: 'Duplicate Line',
+  run: () => activeEditor?.duplicateLines(true)
+})
+commands.register({
+  id: 'editor.deleteLine',
+  title: 'Delete Line',
+  run: () => activeEditor?.deleteLines()
+})
+commands.register({ id: 'font.increase', title: 'Increase Font Size', run: () => stepFontSize(1) })
+commands.register({ id: 'font.decrease', title: 'Decrease Font Size', run: () => stepFontSize(-1) })
+commands.register({
+  id: 'terminal.new',
+  title: 'New Terminal',
+  key: 'Ctrl+`',
+  run: () => dock.openView('terminal', 'Terminal')
+})
+commands.register({
+  id: 'theme.select',
+  title: 'Preferences: Color Theme…',
+  run: () => openThemePicker()
+})
+commands.register({
+  id: 'theme.cycle',
+  title: 'Cycle Color Theme',
+  run: () => themeService.cycle()
+})
+commands.register({
+  id: 'view.settings',
+  title: 'Preferences: Open Settings',
+  key: 'Ctrl+,',
+  run: () => dock.focusOrOpenView('settings', 'Settings')
+})
+commands.register({
+  id: 'view.welcome',
+  title: 'Help: Welcome',
+  run: () => dock.focusOrOpenView('welcome', 'Welcome')
+})
+// Edit actions (also driven by the native menu). The editor owns these keys
+// internally; these route through it so the menu and palette can trigger them too.
+commands.register({ id: 'edit.undo', title: 'Undo', run: () => sendEditorKey('z') })
+commands.register({ id: 'edit.redo', title: 'Redo', run: () => sendEditorKey('y') })
+commands.register({ id: 'edit.cut', title: 'Cut', run: () => clip('cut') })
+commands.register({ id: 'edit.copy', title: 'Copy', run: () => clip('copy') })
+commands.register({ id: 'edit.paste', title: 'Paste', run: () => clip('paste') })
+commands.register({ id: 'edit.selectAll', title: 'Select All', run: () => sendEditorKey('a') })
+commands.register({ id: 'help.about', title: 'About Vidus', run: () => showAbout() })
+
+const palette = new CommandPalette(commands)
+commands.register({
+  id: 'view.commandPalette',
+  title: 'Command Palette',
+  key: 'Ctrl+Shift+P',
+  run: () => palette.toggle()
+})
+
+const quickOpen = new QuickOpen({
+  listFiles: () => {
+    const root = localStorage.getItem('vidus.workspace')
+    return root ? fileService.listFiles(root) : Promise.resolve([])
+  },
+  openFile: (rel) => {
+    const root = localStorage.getItem('vidus.workspace')
+    if (root) dock.openFile(joinPath(root, rel), baseName(rel))
+  }
+})
+commands.register({
+  id: 'file.quickOpen',
+  title: 'Go to File…',
+  key: 'Ctrl+P',
+  run: () => void quickOpen.toggle()
+})
+
+// Keybindings: resolve a chord → command from the registry. Ctrl+K is a second
+// default chord for the palette (alongside each command's own `key`).
+const keybindings = new KeybindingService(commands, [
+  { chord: 'Ctrl+K', command: 'view.commandPalette' }
+])
+
+document.getElementById('omnibox')!.addEventListener('click', () => palette.open())
+
+document.addEventListener('keydown', (e) => {
+  const cmd = keybindings.resolve(e)
+  if (cmd && commands.has(cmd)) {
+    e.preventDefault()
+    commands.run(cmd)
+  }
+})
+
+// Native application menu → run the matching command in the renderer.
+window.vidus?.menu.onInvoke((id) => commands.run(id))
+
+// ── Menu bar ─────────────────────────────────────────────────────────────────
+
+/** Drive an editor command by synthesizing the shortcut the editor already handles. */
+function sendEditorKey(key: string, mods: { shift?: boolean } = {}): void {
+  activeEditor?.focus()
+  const target = (document.activeElement as HTMLElement | null) ?? document.body
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key,
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: true,
+      metaKey: true,
+      shiftKey: !!mods.shift
+    })
+  )
+}
+
+function clip(command: 'cut' | 'copy' | 'paste'): void {
+  activeEditor?.focus()
+  document.execCommand(command)
+}
+
+/** Right-click menu for the editor surface. Mirrors the common Edit actions. */
+function showEditorContextMenu(x: number, y: number): void {
+  showContextMenu(x, y, [
+    { label: 'Cut', run: () => clip('cut') },
+    { label: 'Copy', run: () => clip('copy') },
+    { label: 'Paste', run: () => clip('paste') },
+    'separator',
+    { label: 'Go to Definition', run: () => activeEditor?.goToDefinitionAtCaret() },
+    { label: 'Rename Symbol', run: () => activeEditor?.renameAtCaret() },
+    { label: 'Format Document', run: () => void activeEditor?.format() },
+    'separator',
+    { label: 'Find…', run: () => activeEditor?.openFind(false) },
+    { label: 'Replace…', run: () => activeEditor?.openFind(true) },
+    { label: 'Toggle Comment', run: () => activeEditor?.toggleComment() },
+    { label: 'Go to Line…', run: () => activeEditor?.gotoLine() },
+    'separator',
+    { label: 'Command Palette…', run: () => palette.open() }
+  ])
+}
+
+function showAbout(): void {
+  const v = window.vidus?.versions
+  toasts.info(
+    `Vidus — a flexible, agent-native IDE. Built from scratch.\n` +
+      (v ? `Electron ${v.electron} · Chromium ${v.chrome} · Node ${v.node}` : ''),
+    { timeout: 8000 }
+  )
+}
+
+// ── Font pickers ─────────────────────────────────────────────────────────────
+
+const fontSel = document.getElementById('font') as HTMLSelectElement
+const sizeSel = document.getElementById('size') as HTMLSelectElement
+
+for (const opt of FONT_OPTIONS) {
+  const el = document.createElement('option')
+  el.value = opt.value
+  el.textContent = opt.label
+  fontSel.appendChild(el)
+}
+for (const size of FONT_SIZES) {
+  const el = document.createElement('option')
+  el.value = String(size)
+  el.textContent = `${size}px`
+  sizeSel.appendChild(el)
+}
+fontSel.value = settings.fontFamily
+sizeSel.value = String(settings.fontSize)
+
+function applyFont(): void {
+  const fontFamily = fontSel.value
+  const fontSize = Number(sizeSel.value)
+  for (const ed of editors) ed.setFont(fontFamily, fontSize)
+  saveSettings({ fontFamily, fontSize })
+}
+fontSel.addEventListener('change', applyFont)
+sizeSel.addEventListener('change', applyFont)
+
+/** Snapshot the live services as the Settings panel's dependencies. */
+function buildSettingsDeps(): import('./workbench/settings-panel').SettingsPanelOptions {
+  return {
+    themes: THEMES,
+    getTheme: () => themeService.current(),
+    setTheme: (id) => themeService.set(id),
+    fontOptions: FONT_OPTIONS,
+    fontSizes: FONT_SIZES,
+    getFont: () => ({ family: fontSel.value, size: Number(sizeSel.value) }),
+    setFont: (family, size) => {
+      fontSel.value = family
+      sizeSel.value = String(size)
+      applyFont()
+    },
+    // Only commands the keybinding service actually routes (those with a default
+    // `key`). Editor-internal keys (typing, move-line, comment) are handled inside
+    // the editor, so listing them here would be misleading — they're not reroutable yet.
+    commands: commands
+      .all()
+      .filter((c) => c.key)
+      .map((c) => ({ id: c.id, title: c.title })),
+    getBindings: () => keybindings.list(),
+    rebind: (chord, command) => keybindings.set(chord, command),
+    resetBindings: () => keybindings.reset()
+  }
+}
+
+/** Dependencies for the Welcome dashboard. */
+function buildWelcomeDeps(): import('./workbench/welcome-panel').WelcomePanelOptions {
+  const v = window.vidus?.versions
+  return {
+    actions: [
+      { icon: '＋', label: 'New File', hint: 'Ctrl+N', run: () => newFile() },
+      { icon: '📂', label: 'Open Folder…', run: () => void openWorkspace() },
+      {
+        icon: '▸',
+        label: 'New Terminal',
+        hint: 'Ctrl+`',
+        run: () => dock.openView('terminal', 'Terminal')
+      },
+      { icon: '⌘', label: 'Command Palette', hint: 'Ctrl+K', run: () => palette.open() },
+      {
+        icon: '⚙',
+        label: 'Settings',
+        hint: 'Ctrl+,',
+        run: () => dock.focusOrOpenView('settings', 'Settings')
+      },
+      { icon: '◑', label: 'Color Theme', run: () => openThemePicker() }
+    ],
+    recentFolders: () => recentFolders(),
+    openRecent: (path) => applyWorkspace(path),
+    baseName,
+    version: v ? `Electron ${v.electron} · Node ${v.node}` : undefined
+  }
+}
+
+const api = window.vidus
+if (api) {
+  envEl.textContent = `Electron ${api.versions.electron} · Node ${api.versions.node}`
+}
