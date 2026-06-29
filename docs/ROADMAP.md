@@ -107,7 +107,12 @@ Files: `main/lsp.ts`, `workbench/problems-panel.ts`, `workbench/symbols-panel.ts
       menu/context menu; degrades silently with no server. ⬜ signature help; ⬜ status
       indicator; ⬜ configurable servers / idle shutdown. _(Server is a local stdio subprocess — no network/API. Optional
       `npm i -g typescript-language-server` / `pip install pyright`.)_
-- [ ] **Run/launch configs** + **task runner**; Problems integration.
+- [x] **Task runner** — discovers npm scripts (`package.json`) + custom tasks
+      (`vidus.tasks.json`) via a pure, tested `parseTasks`; a fuzzy **Run Task…** picker
+      (`workbench/task-picker.ts`, Ctrl+Shift+B) runs the chosen task in the workspace
+      terminal; **Rerun Last Task** (persisted). Palette + Terminal menu. ⬜ a Tasks panel
+      with live status; ⬜ launch configs (named run/debug configurations); ⬜ Problems
+      integration (parse task output → diagnostics).
 - [x] **Debugger — Node, zero-install** ★ — `main/debug.ts` drives the V8 Inspector over CDP
       (bundled `ws`), no external adapter. Gutter breakpoints (persisted) + paused-line
       highlight, call stack, variables, program output, full stepping; `debug-service.ts` +
@@ -254,7 +259,8 @@ approvals, streaming, Stop); we lack the UX. Files: `main/agent.ts`,
 `id_ed25519_vidus` key). History seeded as 8 logical commits (tooling → docs → core →
 main → editor → lang → workbench → tests) on `main`.
 
-**Next up (as of 2026-06-29):** ✅ **Find All References** landed (Shift+F12 → results
-panel). Next in **P1.4**: **run/launch configs + task runner** (then signature help / LSP
-status indicator). After that, the remaining **P1.5** polish (in-app keybinding rebind UI,
-on-disk JSON settings). P1.0–P1.3 done; P1.4 + P1.5 partial.
+**Next up (as of 2026-06-30):** ✅ **Find All References** (Shift+F12) and ✅ the **task
+runner** (Run Task… / Ctrl+Shift+B over npm scripts + `vidus.tasks.json`) landed. Remaining
+in **P1.4**: **launch configs** (named run/debug configurations), signature help, an LSP
+status indicator, Problems integration for task output. After that, the remaining **P1.5**
+polish (in-app keybinding rebind UI, on-disk JSON settings). P1.0–P1.3 done; P1.4 + P1.5 partial.

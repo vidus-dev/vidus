@@ -16,6 +16,8 @@ import { DiagnosticsStore } from './services/diagnostics'
 import { ProblemsPanel } from './workbench/problems-panel'
 import { ReferencesStore } from './services/references'
 import { ReferencesPanel } from './workbench/references-panel'
+import { parseTasks, type Task } from './services/tasks'
+import { TaskPicker } from './workbench/task-picker'
 import { SymbolsPanel } from './workbench/symbols-panel'
 import { SettingsPanel } from './workbench/settings-panel'
 import { WelcomePanel } from './workbench/welcome-panel'
@@ -827,6 +829,52 @@ async function runActiveFile(): Promise<void> {
   void term.runCommand(cmd ?? `echo "Vidus: don't know how to run ${baseName(saved)}"`)
 }
 
+// ── Tasks: npm scripts + custom vidus.tasks.json, run in a terminal ──────────
+
+let lastTask: Task | null = ((): Task | null => {
+  try {
+    return JSON.parse(localStorage.getItem('vidus.lastTask') || 'null') as Task | null
+  } catch {
+    return null
+  }
+})()
+
+/** Read the workspace's package.json + vidus.tasks.json and parse runnable tasks. */
+async function discoverTasks(): Promise<Task[]> {
+  const root = localStorage.getItem('vidus.workspace')
+  if (!root) return []
+  const read = async (name: string): Promise<string | null> => {
+    try {
+      return await fileService.readFile(joinPath(root, name))
+    } catch {
+      return null // file absent or unreadable
+    }
+  }
+  const [pkg, custom] = await Promise.all([read('package.json'), read('vidus.tasks.json')])
+  return parseTasks(pkg, custom)
+}
+
+/** Run a task in the workspace terminal and remember it for "Rerun Last Task". */
+function runTask(task: Task): void {
+  lastTask = task
+  localStorage.setItem('vidus.lastTask', JSON.stringify(task))
+  void ensureTerminal().runCommand(task.command)
+}
+
+/** Open the task picker (Run Task…), discovering tasks from the workspace first. */
+async function openTaskPicker(): Promise<void> {
+  if (!localStorage.getItem('vidus.workspace')) {
+    toasts.info('Open a folder to run tasks.')
+    return
+  }
+  const tasks = await discoverTasks()
+  if (!tasks.length) {
+    toasts.info('No tasks found (add package.json scripts or a vidus.tasks.json).')
+    return
+  }
+  taskPicker.open(tasks)
+}
+
 /** F5: start debugging the active file, or continue if already paused (Node, zero-install). */
 async function startDebugging(): Promise<void> {
   if (debugService.getState() === 'paused') {
@@ -1085,6 +1133,22 @@ commands.register({
   title: 'Go to File…',
   key: 'Ctrl+P',
   run: () => void quickOpen.toggle()
+})
+
+const taskPicker = new TaskPicker({ onPick: runTask })
+commands.register({
+  id: 'tasks.run',
+  title: 'Tasks: Run Task…',
+  key: 'Ctrl+Shift+B',
+  run: () => void openTaskPicker()
+})
+commands.register({
+  id: 'tasks.rerun',
+  title: 'Tasks: Rerun Last Task',
+  run: () => {
+    if (lastTask) runTask(lastTask)
+    else void openTaskPicker()
+  }
 })
 
 // Keybindings: resolve a chord → command from the registry. Ctrl+K is a second

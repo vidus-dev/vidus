@@ -99,6 +99,14 @@ security items are non-negotiable before anyone trusts this with real code.
 
 ## Changelog
 
+- **2026-06-30 (P1.4):** **Task runner.** New pure `services/tasks.ts` (`parseTasks`,
+  +6 tests) turns a workspace's `package.json` scripts into `npm run <name>` tasks and reads
+  custom tasks from `vidus.tasks.json` (`{ tasks: [{ label, command, detail? }] }`), tolerating
+  malformed JSON. A fuzzy **Run Task…** picker (`workbench/task-picker.ts`, reuses the palette
+  CSS + `fuzzyScore`) runs the chosen task in the workspace terminal via `ensureTerminal()`;
+  the choice is persisted for **Rerun Last Task**. Surfaced through the command palette
+  (Ctrl+Shift+B) and the native Terminal menu. ⬜ Tasks panel with live status; ⬜ launch
+  configs; ⬜ task-output → Problems.
 - **2026-06-29 (P1.4):** **Find All References (Shift+F12).** New `lsp:references` IPC
   (`textDocument/references` with `includeDeclaration`, mapped to path+position) exposed
   through the preload bridge. Renderer: `services/references.ts` (`ReferencesStore` + pure,

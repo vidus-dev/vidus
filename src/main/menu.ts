@@ -133,7 +133,12 @@ export function buildAppMenu(getWindow: () => BrowserWindow | null): Menu {
 
   template.push({
     label: 'Terminal',
-    submenu: [cmd('New Terminal', 'terminal.new', 'CmdOrCtrl+`')]
+    submenu: [
+      cmd('New Terminal', 'terminal.new', 'CmdOrCtrl+`'),
+      sep,
+      cmd('Run Task…', 'tasks.run', 'CmdOrCtrl+Shift+B'),
+      cmd('Rerun Last Task', 'tasks.rerun')
+    ]
   })
 
   if (isMac) {
