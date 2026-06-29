@@ -1671,6 +1671,42 @@ body {
   font-size: 12px;
 }
 
+/* ── References panel (Find All References) ── */
+.references {
+  height: 100%;
+  overflow: auto;
+  font-size: 13px;
+}
+.references__empty {
+  padding: 12px;
+}
+.references__summary {
+  padding: 8px 10px 4px;
+  font-size: 12px;
+}
+.references__file {
+  padding: 6px 10px 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+.references__item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 10px 3px 20px;
+  cursor: pointer;
+}
+.references__item:hover {
+  background: var(--selection);
+}
+.references__loc {
+  flex: none;
+  font-size: 12px;
+}
+
 /* ── Status-bar problems button ── */
 .statusbar__btn {
   border: 0;

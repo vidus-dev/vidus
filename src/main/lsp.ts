@@ -294,6 +294,26 @@ function mapDefinition(result: unknown): { path: string; line: number; character
   }
 }
 
+/** A references result → a flat list of locations as path + position. */
+function mapReferences(result: unknown): { path: string; line: number; character: number }[] {
+  if (!Array.isArray(result)) return []
+  const out: { path: string; line: number; character: number }[] = []
+  for (const item of result) {
+    const loc = item as { uri?: string; range?: LspRange }
+    if (!loc?.uri || !loc.range) continue
+    try {
+      out.push({
+        path: fileURLToPath(loc.uri),
+        line: loc.range.start.line,
+        character: loc.range.start.character
+      })
+    } catch {
+      /* non-file uri — skip */
+    }
+  }
+  return out
+}
+
 interface RawTextEdit {
   range: LspRange
   newText: string
@@ -412,6 +432,24 @@ export function registerLsp(getWindow: () => BrowserWindow | null): void {
         return mapDefinition(result)
       } catch {
         return null
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'lsp:references',
+    async (_e, { uri, line, character }: { uri: string; line: number; character: number }) => {
+      const server = docToServer.get(uri)
+      if (!server) return []
+      try {
+        const result = await request(server, 'textDocument/references', {
+          textDocument: { uri },
+          position: { line, character },
+          context: { includeDeclaration: true }
+        })
+        return mapReferences(result)
+      } catch {
+        return []
       }
     }
   )

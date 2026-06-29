@@ -98,6 +98,11 @@ interface VidusApi {
       line: number
       character: number
     }): Promise<{ path: string; line: number; character: number } | null>
+    references(p: {
+      uri: string
+      line: number
+      character: number
+    }): Promise<{ path: string; line: number; character: number }[]>
     rename(p: {
       uri: string
       line: number

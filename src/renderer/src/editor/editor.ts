@@ -96,6 +96,8 @@ export interface EditorOptions {
   onDefinition?: (line: number, character: number) => void
   /** Rename symbol (F2) at the caret. Fire-and-forget; the host applies the edits. */
   onRename?: (line: number, character: number) => void
+  /** Find all references (Shift+F12) at the caret. Fire-and-forget; the host shows results. */
+  onReferences?: (line: number, character: number) => void
   /** Format the document (Shift+Alt+F). Returns edits the editor applies. */
   lspFormat?: () => Promise<LspTextEdit[]>
   /** Breakpoint lines (0-based) for this file's gutter. */
@@ -189,6 +191,7 @@ export class Editor {
   private lspHover?: (line: number, character: number) => Promise<string | null>
   private onDefinition?: (line: number, character: number) => void
   private onRename?: (line: number, character: number) => void
+  private onReferences?: (line: number, character: number) => void
   private lspFormat?: () => Promise<LspTextEdit[]>
   private getBreakpoints?: () => number[]
   private onToggleBreakpoint?: (line: number) => void
@@ -206,6 +209,7 @@ export class Editor {
     this.lspHover = options.lspHover
     this.onDefinition = options.onDefinition
     this.onRename = options.onRename
+    this.onReferences = options.onReferences
     this.lspFormat = options.lspFormat
     this.getBreakpoints = options.getBreakpoints
     this.onToggleBreakpoint = options.onToggleBreakpoint
@@ -442,6 +446,12 @@ export class Editor {
   renameAtCaret(): void {
     const a = this.selections[0].active
     this.onRename?.(a.line, a.column)
+  }
+
+  /** Trigger find-all-references at the primary caret (for palette/menu). */
+  findReferencesAtCaret(): void {
+    const a = this.selections[0].active
+    this.onReferences?.(a.line, a.column)
   }
 
   /** Request + apply document formatting (Shift+Alt+F). */
@@ -992,6 +1002,12 @@ export class Editor {
     }
 
     // LSP navigation — no-ops without a language server, so always safe to bind.
+    if (e.key === 'F12' && shift && !mod && !e.altKey) {
+      const a = this.selections[0].active
+      this.onReferences?.(a.line, a.column)
+      e.preventDefault()
+      return
+    }
     if (e.key === 'F12' && !mod && !e.altKey) {
       const a = this.selections[0].active
       this.onDefinition?.(a.line, a.column)

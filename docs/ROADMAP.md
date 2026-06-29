@@ -4,7 +4,7 @@
 > lost. **Supersedes the status table in `IMPLEMENTATION_PLAN.md`** (that file is
 > historical). Companions: `ARCHITECTURE.md` (how we build — SOLID/layers),
 > `ARCHITECTURE_SEGMENTS.md` (the 23 segments A–W + AI), `PRODUCTION_GAPS.md`
-> (triage + changelog). Last updated: 2026-06-15.
+> (triage + changelog). Last updated: 2026-06-29.
 >
 > **Product decision:** build a rock-solid IDE FIRST (Phase 1), then AI (Phase 2),
 > then differentiators (Phase 3). Extensions deferred to Phase 1.5.
@@ -92,6 +92,11 @@ Files: `main/lsp.ts`, `workbench/problems-panel.ts`, `workbench/symbols-panel.ts
 
 - [x] **Problems panel** — workspace-wide diagnostics (`DiagnosticsStore`), grouped by
       file, click-to-navigate, + status-bar ✕/⚠ count. Populated by an LSP server when present.
+- [x] **Find All References (Shift+F12)** — `lsp:references` (`textDocument/references`,
+      `includeDeclaration`) → a results panel (`workbench/references-panel.ts` +
+      `services/references.ts`, grouped by file, click-to-navigate). Wired to the editor
+      key, palette, and context menu; opens on demand via `focusOrOpenView`. ⬜ inline
+      line-text previews.
 - [x] **Symbols outline** (zero-install) — tree-sitter-derived functions/classes/methods
       for the active file (TS/JS/PY/Go/Rust), click-to-reveal. **No language server needed**
       — uses the bundled grammars. (The "use anything else?" answer.)
@@ -99,9 +104,8 @@ Files: `main/lsp.ts`, `workbench/problems-panel.ts`, `workbench/symbols-panel.ts
 - [x] **LSP go-to-definition (F12), rename (F2), format (Shift+Alt+F)** — main `lsp.ts`
       requests + mappers; pure `lang/lsp-edits.ts` applies `TextEdit[]` (open editors,
       undoable; closed files written for workspace rename). Wired to keys/palette/native
-      menu/context menu; degrades silently with no server. ⬜ find references (needs a
-      results panel); ⬜ signature help; ⬜ status indicator; ⬜ configurable servers / idle
-      shutdown. _(Server is a local stdio subprocess — no network/API. Optional
+      menu/context menu; degrades silently with no server. ⬜ signature help; ⬜ status
+      indicator; ⬜ configurable servers / idle shutdown. _(Server is a local stdio subprocess — no network/API. Optional
       `npm i -g typescript-language-server` / `pip install pyright`.)_
 - [ ] **Run/launch configs** + **task runner**; Problems integration.
 - [x] **Debugger — Node, zero-install** ★ — `main/debug.ts` drives the V8 Inspector over CDP
@@ -245,7 +249,12 @@ approvals, streaming, Stop); we lack the UX. Files: `main/agent.ts`,
 3. Pick the next ⬜ item, implement in the modular style, add tests for pure logic,
    keep it green, update the changelog + this file's statuses.
 
-**Next up (as of 2026-06-15):** finish **P1.4** (LSP nav: F12/F2/format/refs via an
-optional local server; run/task configs) and the rest of **P1.5** (settings UI to
-expose themes+keybindings, native OS menu, welcome screen, file icons). P1.0–P1.3
-done; P1.4 + P1.5 partial.
+**Version control (2026-06-29):** repo is now under git and pushed to
+`github.com/vidus-dev/vidus` (SSH via the `github.com-vidus` host alias / dedicated
+`id_ed25519_vidus` key). History seeded as 8 logical commits (tooling → docs → core →
+main → editor → lang → workbench → tests) on `main`.
+
+**Next up (as of 2026-06-29):** ✅ **Find All References** landed (Shift+F12 → results
+panel). Next in **P1.4**: **run/launch configs + task runner** (then signature help / LSP
+status indicator). After that, the remaining **P1.5** polish (in-app keybinding rebind UI,
+on-disk JSON settings). P1.0–P1.3 done; P1.4 + P1.5 partial.

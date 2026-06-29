@@ -117,6 +117,12 @@ const api = {
       character: number
     }): Promise<{ path: string; line: number; character: number } | null> =>
       ipcRenderer.invoke('lsp:definition', p),
+    references: (p: {
+      uri: string
+      line: number
+      character: number
+    }): Promise<{ path: string; line: number; character: number }[]> =>
+      ipcRenderer.invoke('lsp:references', p),
     rename: (p: {
       uri: string
       line: number

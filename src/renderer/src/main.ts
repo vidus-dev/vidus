@@ -14,6 +14,8 @@ import { FileService, baseName, joinPath } from './services/file-service'
 import { QuickOpen } from './workbench/quick-open'
 import { DiagnosticsStore } from './services/diagnostics'
 import { ProblemsPanel } from './workbench/problems-panel'
+import { ReferencesStore } from './services/references'
+import { ReferencesPanel } from './workbench/references-panel'
 import { SymbolsPanel } from './workbench/symbols-panel'
 import { SettingsPanel } from './workbench/settings-panel'
 import { WelcomePanel } from './workbench/welcome-panel'
@@ -185,6 +187,7 @@ const editorsByPath = new Map<string, Editor>()
 const pathByUri = new Map<string, string>()
 const pendingReveals = new Map<string, { line: number; col: number }>()
 const diagnostics = new DiagnosticsStore()
+const references = new ReferencesStore()
 
 // Observers notified when the active editor changes or its content edits (Symbols panel).
 const activeEditorListeners = new Set<() => void>()
@@ -241,6 +244,31 @@ async function renameSymbol(uri: string, line: number, character: number): Promi
     touched++
   }
   toasts.success(`Renamed across ${touched} file${touched === 1 ? '' : 's'} (${edits} edits).`)
+}
+
+/** The identifier under (line, character) in `text`, for labelling a search. */
+function wordAt(text: string, line: number, character: number): string {
+  const ln = text.split(/\r\n|\r|\n/)[line]
+  if (!ln) return ''
+  const isWord = (c: string): boolean => /[A-Za-z0-9_$]/.test(c)
+  let s = character
+  let e = character
+  while (s > 0 && isWord(ln[s - 1])) s--
+  while (e < ln.length && isWord(ln[e])) e++
+  return ln.slice(s, e)
+}
+
+/** Shift+F12: ask the language server for all references and list them in a panel. */
+async function findReferences(uri: string, line: number, character: number): Promise<void> {
+  const lsp = window.vidus?.lsp
+  if (!lsp) return
+  const refs = await lsp.references({ uri, line, character })
+  if (!refs || refs.length === 0) {
+    toasts.info('No references found.')
+    return
+  }
+  references.set(wordAt(activeEditor?.getText() ?? '', line, character), refs)
+  dock.focusOrOpenView('references', 'References')
 }
 
 /** The shell command that runs a file of the given path, or null if unknown. */
@@ -375,6 +403,12 @@ const registry: ViewRegistry = {
           hasInitialPath && lsp
             ? (line, character) => {
                 if (lspAvailable) void renameSymbol(uri, line, character)
+              }
+            : undefined,
+        onReferences:
+          hasInitialPath && lsp
+            ? (line, character) => {
+                if (lspAvailable) void findReferences(uri, line, character)
               }
             : undefined,
         lspFormat:
@@ -555,6 +589,17 @@ const registry: ViewRegistry = {
         open: (uri, line, character) =>
           openAt(pathByUri.get(uri) ?? uriToPath(uri), line, character),
         label: (uri) => baseName(pathByUri.get(uri) ?? uriToPath(uri))
+      })
+      return { dispose: () => panel.dispose() }
+    }
+  },
+
+  references: {
+    mount(container) {
+      const panel = new ReferencesPanel(container, {
+        store: references,
+        open: (path, line, character) => openAt(path, line, character),
+        label: (path) => baseName(path)
       })
       return { dispose: () => panel.dispose() }
     }
@@ -934,6 +979,11 @@ commands.register({
   run: () => activeEditor?.renameAtCaret()
 })
 commands.register({
+  id: 'editor.findReferences',
+  title: 'Find All References',
+  run: () => activeEditor?.findReferencesAtCaret()
+})
+commands.register({
   id: 'editor.format',
   title: 'Format Document',
   run: () => void activeEditor?.format()
@@ -1087,6 +1137,7 @@ function showEditorContextMenu(x: number, y: number): void {
     { label: 'Paste', run: () => clip('paste') },
     'separator',
     { label: 'Go to Definition', run: () => activeEditor?.goToDefinitionAtCaret() },
+    { label: 'Find All References', run: () => activeEditor?.findReferencesAtCaret() },
     { label: 'Rename Symbol', run: () => activeEditor?.renameAtCaret() },
     { label: 'Format Document', run: () => void activeEditor?.format() },
     'separator',

@@ -42,7 +42,7 @@ security items are non-negotiable before anyone trusts this with real code.
 - ⬜ **Tab doesn't indent/outdent blocks**; Tab on a selection destroys it; no Shift+Tab; tab size not configurable.
 - 🟦 **Multi-cursor:** Ctrl+D (add next occurrence) ✅ and the `collapseToPrimary` inconsistency ✅ are fixed; add-cursor-above/below still missing.
 - ⬜ **Undo = full-document snapshots** — O(n) mem × 300, defeats the planned piece table. ([editor.ts:1451](../src/renderer/src/editor/editor.ts#L1451))
-- 🟦 **Core commands:** Go to Line ✅, Toggle Comment ✅, Move/Duplicate/Delete Line ✅, block indent/outdent ✅, Quick Open (Ctrl+P) ✅, Go-to-Def (F12) ✅, Rename (F2) ✅, Format ✅ landed. Still missing: Find References.
+- 🟦 **Core commands:** Go to Line ✅, Toggle Comment ✅, Move/Duplicate/Delete Line ✅, block indent/outdent ✅, Quick Open (Ctrl+P) ✅, Go-to-Def (F12) ✅, Rename (F2) ✅, Format ✅, Find All References (Shift+F12) ✅ landed.
 - 🟦 **Find:** regex + whole-word + case toggles ✅ (group-aware replace, invalid-regex feedback, `editor/find-matcher.ts` tested). **Find-in-files** (project-wide) still ⬜.
 - ⬜ **Perf:** `render()` reads ~15 `getComputedStyle` values on every 530ms blink frame; cache theme, blink only the caret. ([editor.ts:346,1544](../src/renderer/src/editor/editor.ts#L346))
 - ⬜ No current-line highlight, indent guides, whitespace render, folding, DPR-change handling.
@@ -99,6 +99,15 @@ security items are non-negotiable before anyone trusts this with real code.
 
 ## Changelog
 
+- **2026-06-29 (P1.4):** **Find All References (Shift+F12).** New `lsp:references` IPC
+  (`textDocument/references` with `includeDeclaration`, mapped to path+position) exposed
+  through the preload bridge. Renderer: `services/references.ts` (`ReferencesStore` + pure,
+  tested `groupReferences`) and `workbench/references-panel.ts` (results grouped by file
+  with a summary header, click-to-navigate via `openAt`). Wired to the editor keybinding,
+  the command palette (`Find All References`), and the editor context menu; the panel opens
+  on demand through `focusOrOpenView`. Degrades silently without a language server. +4 unit
+  tests (152). ⬜ inline line-text previews. Also: repo went under git + pushed to
+  `github.com/vidus-dev/vidus` (8 seed commits).
 - **2026-06-15 (P1.4):** **Debugger (Node, zero-install).** New `main/debug.ts` drives the
   built-in V8 Inspector over the Chrome DevTools Protocol (via bundled `ws`) — no external
   debug adapter. Spawns `node --inspect-brk`, sets breakpoints, steps, reads call stack +
