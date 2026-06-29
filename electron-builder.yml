@@ -1,0 +1,40 @@
+appId: com.vidus.ide
+productName: Vidus
+directories:
+  output: dist
+  buildResources: build
+
+# Keep the default include (out/, package.json, production node_modules) and only
+# drop dev/source files. This guarantees the main process can still require its
+# runtime deps (e.g. @anthropic-ai/sdk).
+files:
+  - '!**/.vscode/*'
+  - '!src/*'
+  - '!test/*'
+  - '!docs/*'
+  - '!electron.vite.config.{js,ts,mjs,cjs}'
+  - '!vitest.config.*'
+  - '!eslint.config.*'
+  - '!.prettierrc.json'
+  - '!tsconfig*.json'
+  - '!{.gitignore,.npmrc,README.md}'
+
+# Pack into asar (small, fast, memory-friendly), but unpack the renderer assets
+# so the Tree-sitter .wasm grammars are real files on disk that `fetch` can read.
+asar: true
+asarUnpack:
+  - out/renderer/assets/**
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: ${productName}-${version}-Setup.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: Vidus
+  createDesktopShortcut: true
