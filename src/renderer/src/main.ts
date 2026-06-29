@@ -18,6 +18,8 @@ import { ReferencesStore } from './services/references'
 import { ReferencesPanel } from './workbench/references-panel'
 import { parseTasks, type Task } from './services/tasks'
 import { TaskPicker } from './workbench/task-picker'
+import { parseLaunchConfigs, type LaunchConfig } from './services/launch'
+import { LaunchPicker } from './workbench/launch-picker'
 import { SymbolsPanel } from './workbench/symbols-panel'
 import { SettingsPanel } from './workbench/settings-panel'
 import { WelcomePanel } from './workbench/welcome-panel'
@@ -898,6 +900,65 @@ async function startDebugging(): Promise<void> {
   await debugService.start(saved, root)
 }
 
+// ── Launch configurations: named Node debug targets from vidus.launch.json ───
+
+let lastLaunch: LaunchConfig | null = ((): LaunchConfig | null => {
+  try {
+    return JSON.parse(localStorage.getItem('vidus.lastLaunch') || 'null') as LaunchConfig | null
+  } catch {
+    return null
+  }
+})()
+
+/** True for an OS-absolute path (POSIX `/…` or Windows `C:\…`). */
+function isAbsolutePath(p: string): boolean {
+  return /^([A-Za-z]:[\\/]|[\\/])/.test(p)
+}
+
+/** Read the workspace's vidus.launch.json and parse its configurations. */
+async function discoverLaunchConfigs(): Promise<LaunchConfig[]> {
+  const root = localStorage.getItem('vidus.workspace')
+  if (!root) return []
+  try {
+    return parseLaunchConfigs(await fileService.readFile(joinPath(root, 'vidus.launch.json')))
+  } catch {
+    return [] // file absent or unreadable
+  }
+}
+
+/** Resolve a config's program/cwd against the workspace root and start the Node debugger. */
+async function startLaunchConfig(config: LaunchConfig): Promise<void> {
+  if (debugService.isActive()) {
+    toasts.info('A debug session is already running.')
+    return
+  }
+  const root = localStorage.getItem('vidus.workspace') || ''
+  const program = isAbsolutePath(config.program) ? config.program : joinPath(root, config.program)
+  if (!/\.(c|m)?js$/i.test(program)) {
+    toasts.warn('The debugger runs JavaScript with Node. Point "program" at a .js/.mjs/.cjs file.')
+    return
+  }
+  const cwd = config.cwd ? (isAbsolutePath(config.cwd) ? config.cwd : joinPath(root, config.cwd)) : root
+  lastLaunch = config
+  localStorage.setItem('vidus.lastLaunch', JSON.stringify(config))
+  dock.focusOrOpenView('debug', 'Debug')
+  await debugService.start(program, cwd || fileDir(program), config.args ?? [])
+}
+
+/** Open the launch-config picker (Start Configuration…), discovering configs first. */
+async function openLaunchPicker(): Promise<void> {
+  if (!localStorage.getItem('vidus.workspace')) {
+    toasts.info('Open a folder to use launch configurations.')
+    return
+  }
+  const configs = await discoverLaunchConfigs()
+  if (!configs.length) {
+    toasts.info('No launch configurations (add a vidus.launch.json with a "configurations" array).')
+    return
+  }
+  launchPicker.open(configs)
+}
+
 /** F9: toggle a breakpoint on the active editor's current line. */
 function toggleBreakpointAtCaret(): void {
   const path = activeHandle?.getPath()
@@ -1148,6 +1209,21 @@ commands.register({
   run: () => {
     if (lastTask) runTask(lastTask)
     else void openTaskPicker()
+  }
+})
+
+const launchPicker = new LaunchPicker({ onPick: (c) => void startLaunchConfig(c) })
+commands.register({
+  id: 'debug.selectConfig',
+  title: 'Debug: Start Configuration…',
+  run: () => void openLaunchPicker()
+})
+commands.register({
+  id: 'debug.rerunConfig',
+  title: 'Debug: Restart Last Configuration',
+  run: () => {
+    if (lastLaunch) void startLaunchConfig(lastLaunch)
+    else void openLaunchPicker()
   }
 })
 

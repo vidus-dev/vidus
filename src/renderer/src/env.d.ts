@@ -69,6 +69,7 @@ interface VidusApi {
       file: string
       cwd: string
       breakpoints: Record<string, number[]>
+      args?: string[]
     }): Promise<{ ok: boolean; error?: string }>
     stop(): Promise<void>
     continue(): Promise<void>

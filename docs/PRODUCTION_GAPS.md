@@ -99,6 +99,15 @@ security items are non-negotiable before anyone trusts this with real code.
 
 ## Changelog
 
+- **2026-06-30 (P1.4):** **Launch configurations.** New pure `services/launch.ts`
+  (`parseLaunchConfigs`, +4 tests) reads named Node debug targets from `vidus.launch.json`
+  (`{ configurations: [{ name, program, args?, cwd? }] }`), skipping invalid entries. A
+  **Debug: Start Configuration…** picker (`workbench/launch-picker.ts`) resolves the
+  program/cwd against the workspace root and starts the existing zero-install Node debugger;
+  the `debug:start` IPC chain (preload + `main/debug.ts` spawn + `debug-service.start`) now
+  threads program `args`. **Restart Last Configuration** is persisted. Surfaced via the
+  command palette and the native Run menu. ⬜ a config selector in the Debug panel; ⬜
+  non-Node launch types.
 - **2026-06-30 (P1.4):** **Task runner.** New pure `services/tasks.ts` (`parseTasks`,
   +6 tests) turns a workspace's `package.json` scripts into `npm run <name>` tasks and reads
   custom tasks from `vidus.tasks.json` (`{ tasks: [{ label, command, detail? }] }`), tolerating

@@ -124,13 +124,13 @@ class DebugService {
   }
 
   // ── controls ──
-  async start(file: string, cwd: string): Promise<void> {
+  async start(file: string, cwd: string, args: string[] = []): Promise<void> {
     const bp: Record<string, number[]> = {}
     for (const [f, lines] of this.breakpoints) bp[f] = [...lines]
     this.output = []
     this.state = 'running'
     this.emit()
-    const res = await window.vidus?.debug.start({ file, cwd, breakpoints: bp })
+    const res = await window.vidus?.debug.start({ file, cwd, breakpoints: bp, args })
     if (res && !res.ok) {
       this.reset()
       this.emit()

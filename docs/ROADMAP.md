@@ -111,8 +111,14 @@ Files: `main/lsp.ts`, `workbench/problems-panel.ts`, `workbench/symbols-panel.ts
       (`vidus.tasks.json`) via a pure, tested `parseTasks`; a fuzzy **Run Task…** picker
       (`workbench/task-picker.ts`, Ctrl+Shift+B) runs the chosen task in the workspace
       terminal; **Rerun Last Task** (persisted). Palette + Terminal menu. ⬜ a Tasks panel
-      with live status; ⬜ launch configs (named run/debug configurations); ⬜ Problems
-      integration (parse task output → diagnostics).
+      with live status; ⬜ Problems integration (parse task output → diagnostics).
+- [x] **Launch configs** — named Node debug targets from `vidus.launch.json`
+      (`{ configurations: [{ name, program, args?, cwd? }] }`) via a pure, tested
+      `parseLaunchConfigs`; a **Start Configuration…** picker (`workbench/launch-picker.ts`)
+      resolves program/cwd against the root and starts the existing Node debugger (the
+      `debug:start` chain now threads program `args`); **Restart Last Configuration**
+      (persisted). Palette + Run menu. ⬜ a config selector in the Debug panel; ⬜ non-Node
+      launch types.
 - [x] **Debugger — Node, zero-install** ★ — `main/debug.ts` drives the V8 Inspector over CDP
       (bundled `ws`), no external adapter. Gutter breakpoints (persisted) + paused-line
       highlight, call stack, variables, program output, full stepping; `debug-service.ts` +
@@ -259,8 +265,9 @@ approvals, streaming, Stop); we lack the UX. Files: `main/agent.ts`,
 `id_ed25519_vidus` key). History seeded as 8 logical commits (tooling → docs → core →
 main → editor → lang → workbench → tests) on `main`.
 
-**Next up (as of 2026-06-30):** ✅ **Find All References** (Shift+F12) and ✅ the **task
-runner** (Run Task… / Ctrl+Shift+B over npm scripts + `vidus.tasks.json`) landed. Remaining
-in **P1.4**: **launch configs** (named run/debug configurations), signature help, an LSP
-status indicator, Problems integration for task output. After that, the remaining **P1.5**
-polish (in-app keybinding rebind UI, on-disk JSON settings). P1.0–P1.3 done; P1.4 + P1.5 partial.
+**Next up (as of 2026-06-30):** ✅ **Find All References** (Shift+F12), ✅ the **task
+runner** (Run Task… / Ctrl+Shift+B), and ✅ **launch configs** (Debug: Start Configuration…
+from `vidus.launch.json`) all landed. Remaining in **P1.4**: **signature help**, an **LSP
+status indicator**, Problems integration for task output, a Debug-panel config selector.
+After that, the remaining **P1.5** polish (in-app keybinding rebind UI, on-disk JSON
+settings). P1.0–P1.3 done; P1.4 + P1.5 partial.

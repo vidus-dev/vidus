@@ -77,6 +77,7 @@ const api = {
       file: string
       cwd: string
       breakpoints: Record<string, number[]>
+      args?: string[]
     }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('debug:start', payload),
     stop: (): Promise<void> => ipcRenderer.invoke('debug:stop'),
     continue: (): Promise<void> => ipcRenderer.invoke('debug:continue'),

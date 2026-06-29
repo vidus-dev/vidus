@@ -213,7 +213,7 @@ function connect(getWindow: () => BrowserWindow | null, wsUrl: string): void {
 
 function startSession(
   getWindow: () => BrowserWindow | null,
-  payload: { file: string; cwd: string; breakpoints: Record<string, number[]> }
+  payload: { file: string; cwd: string; breakpoints: Record<string, number[]>; args?: string[] }
 ): { ok: boolean; error?: string } {
   stopSession() // only one at a time
 
@@ -221,7 +221,7 @@ function startSession(
   try {
     // No shell: `node` resolves to node.exe on PATH directly, and avoiding the
     // shell means file paths with spaces are passed safely as one argv entry.
-    proc = spawn('node', ['--inspect-brk=0', payload.file], {
+    proc = spawn('node', ['--inspect-brk=0', payload.file, ...(payload.args ?? [])], {
       cwd: payload.cwd,
       stdio: ['ignore', 'pipe', 'pipe']
     })
