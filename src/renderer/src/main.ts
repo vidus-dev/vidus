@@ -694,7 +694,13 @@ const registry: ViewRegistry = {
     mount(container) {
       const panel = new DebugPanel(container, {
         start: () => void startDebugging(),
-        reveal: (file, line) => openAt(file, line, 0)
+        reveal: (file, line) => openAt(file, line, 0),
+        listConfigs: () => discoverLaunchConfigs(),
+        startConfig: (name) =>
+          void discoverLaunchConfigs().then((cfgs) => {
+            const cfg = cfgs.find((c) => c.name === name)
+            if (cfg) void startLaunchConfig(cfg)
+          })
       })
       return { dispose: () => panel.dispose() }
     }

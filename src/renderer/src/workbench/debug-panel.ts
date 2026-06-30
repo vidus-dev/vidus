@@ -10,10 +10,16 @@ export interface DebugPanelOptions {
   start(): void
   /** Reveal a stack frame's file+line in the editor. */
   reveal(file: string, line: number): void
+  /** Names of the workspace's launch configurations (from vidus.launch.json). */
+  listConfigs(): Promise<{ name: string }[]>
+  /** Start a named launch configuration. */
+  startConfig(name: string): void
 }
 
 export class DebugPanel {
   private unsub: () => void
+  private configs: { name: string }[] = []
+  private selectedConfig = '' // '' = active file; otherwise a config name
 
   constructor(
     private container: HTMLElement,
@@ -22,10 +28,22 @@ export class DebugPanel {
     this.container.classList.add('debug')
     this.unsub = debugService.subscribe(() => this.render())
     this.render()
+    void this.loadConfigs()
   }
 
   dispose(): void {
     this.unsub()
+  }
+
+  /** Fetch launch configs once (re-render to show the selector if any exist). */
+  private async loadConfigs(): Promise<void> {
+    try {
+      this.configs = await this.opts.listConfigs()
+    } catch {
+      this.configs = []
+    }
+    if (this.configs.length && !this.selectedConfig) this.selectedConfig = this.configs[0].name
+    this.render()
   }
 
   private render(): void {
@@ -65,7 +83,32 @@ export class DebugPanel {
     }
 
     if (!active) {
-      bar.append(btn('▶', 'Start Debugging (F5)', true, () => this.opts.start()))
+      if (this.configs.length) {
+        // A launch-config selector + run button (plus the active-file fallback).
+        const run = btn('▶', 'Start Selected Configuration', true, () => {
+          if (this.selectedConfig) this.opts.startConfig(this.selectedConfig)
+          else this.opts.start()
+        })
+        const select = document.createElement('select')
+        select.className = 'debug__configs'
+        const fileOpt = document.createElement('option')
+        fileOpt.value = ''
+        fileOpt.textContent = 'Active File'
+        select.append(fileOpt)
+        for (const c of this.configs) {
+          const opt = document.createElement('option')
+          opt.value = c.name
+          opt.textContent = c.name
+          select.append(opt)
+        }
+        select.value = this.selectedConfig
+        select.addEventListener('change', () => {
+          this.selectedConfig = select.value
+        })
+        bar.append(run, select)
+      } else {
+        bar.append(btn('▶', 'Start Debugging (F5)', true, () => this.opts.start()))
+      }
     } else {
       bar.append(
         btn('▶', 'Continue', paused, () => debugService.continue()),
