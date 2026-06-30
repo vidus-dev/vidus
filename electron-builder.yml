@@ -19,18 +19,37 @@ files:
   - '!tsconfig*.json'
   - '!{.gitignore,.npmrc,README.md}'
 
-# Pack into asar (small, fast, memory-friendly), but unpack the renderer assets
-# so the Tree-sitter .wasm grammars are real files on disk that `fetch` can read.
+# Pack into asar (small, fast, memory-friendly), but unpack things that must be
+# real files on disk: the Tree-sitter .wasm grammars (`fetch`ed at runtime) and
+# node-pty's native binary (native modules can't be loaded from inside asar).
 asar: true
 asarUnpack:
   - out/renderer/assets/**
+  - node_modules/node-pty/**
 
+# Icons: electron-builder picks up build/icon.{ico,icns,png} automatically; it
+# falls back to the default Electron icon if absent. Add real icons before release.
 win:
   target:
     - target: nsis
       arch:
         - x64
   artifactName: ${productName}-${version}-Setup.${ext}
+
+mac:
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  category: public.app-category.developer-tools
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+linux:
+  target:
+    - AppImage
+  category: Development
+  artifactName: ${productName}-${version}.${ext}
 
 nsis:
   oneClick: false

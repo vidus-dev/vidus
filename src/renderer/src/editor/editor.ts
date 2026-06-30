@@ -232,13 +232,16 @@ export class Editor {
     this.wrapper.className = 'editor'
     this.canvas = document.createElement('canvas')
     this.canvas.className = 'editor__canvas'
+    this.canvas.setAttribute('aria-hidden', 'true') // decorative; the textarea is the a11y surface
     this.minimapCanvas = document.createElement('canvas')
     this.minimapCanvas.className = 'editor__minimap'
+    this.minimapCanvas.setAttribute('aria-hidden', 'true')
     this.textarea = document.createElement('textarea')
     this.textarea.className = 'editor__input'
     this.textarea.setAttribute('autocomplete', 'off')
     this.textarea.setAttribute('autocorrect', 'off')
     this.textarea.setAttribute('autocapitalize', 'off')
+    this.textarea.setAttribute('aria-label', 'Code editor') // the canvas is decorative to AT
     this.textarea.spellcheck = false
 
     this.wrapper.append(this.canvas, this.minimapCanvas, this.textarea)

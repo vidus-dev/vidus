@@ -792,11 +792,14 @@ document.getElementById('run')!.addEventListener('click', () => void runActiveFi
 
 // ── Activity bar: icon rail that focuses/opens dock panels ───────────────────
 const activitybar = document.getElementById('activitybar')!
+activitybar.setAttribute('role', 'toolbar')
+activitybar.setAttribute('aria-label', 'Primary')
 function activityBtn(icon: string, label: string, view: string): HTMLButtonElement {
   const b = document.createElement('button')
   b.className = 'activitybar__btn'
   b.type = 'button'
   b.title = label
+  b.setAttribute('aria-label', label) // the glyph isn't a meaningful name for AT
   b.textContent = icon
   b.addEventListener('click', () => dock.focusOrOpenView(view, label))
   return b

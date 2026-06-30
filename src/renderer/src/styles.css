@@ -2217,3 +2217,16 @@ body {
   color: var(--text-muted);
   font-size: 12px;
 }
+
+/* ── Accessibility: keyboard focus ring ──────────────────────────────────────
+   A visible focus indicator for keyboard users. `:focus-visible` only matches
+   keyboard focus, so mouse clicks don't draw a ring. `!important` overrides the
+   various `outline: none` rules regardless of their specificity. The editor's
+   hidden textarea is exempt — the canvas draws its own caret. */
+:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 1px;
+}
+.editor__input:focus-visible {
+  outline: none !important;
+}
