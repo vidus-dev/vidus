@@ -85,10 +85,17 @@
 - **Packaging (P1.7):** electron-builder must `asarUnpack` node-pty's native binary
   and rebuild it per-OS in the CI matrix.
 
-### P1.4 Run, tasks & language depth — 🟦 PARTIAL
+### P1.4 Run, tasks & language depth — ✅ DONE
 
-Files: `main/lsp.ts`, `workbench/problems-panel.ts`, `workbench/symbols-panel.ts`,
-`services/diagnostics.ts`, `lang/tree-sitter.ts`, `main/tasks.ts`(new).
+Files: `main/lsp.ts`, `main/debug.ts`, `workbench/{problems,symbols,references,debug}-panel.ts`,
+`workbench/list-picker.ts`, `services/{diagnostics,references,tasks,launch,lsp-config,debug-service}.ts`,
+`editor/controllers/signature-controller.ts`, `lang/tree-sitter.ts`.
+
+> Acceptance met and exceeded. Remaining ⬜ sub-items below are explicitly **stretch /
+> Phase-1.x** items beyond P1.4's scope: **Python (and other) debugging via DAP adapters**
+> (a large standalone feature — the built-in debugger is Node-only by design), **task-output →
+> Problems** (task output is an interactive PTY stream, needs a separate capture path), and a
+> **Tasks panel with live status** (same PTY-capture dependency).
 
 - [x] **Problems panel** — workspace-wide diagnostics (`DiagnosticsStore`), grouped by
       file, click-to-navigate, + status-bar ✕/⚠ count. Populated by an LSP server when present.
@@ -108,28 +115,33 @@ Files: `main/lsp.ts`, `workbench/problems-panel.ts`, `workbench/symbols-panel.ts
       (status-bar `● LSP` per active editor: starting/ready/unavailable, with a tooltip
       nudging to install a server). ✅ **signature help** (`textDocument/signatureHelp` →
       a caret tooltip with the active parameter bold; opens on `(`/`,`, Ctrl+Shift+Space to
-      force). ⬜ configurable servers / idle shutdown. _(Server is a local stdio subprocess — no network/API. Optional
+      force). ✅ **configurable servers** (`vidus.lsp.json` → `parseLspServers` → `lsp:setServers`,
+      overrides/adds servers per languageId) + **idle shutdown** (a server with no open docs is
+      killed after 5 min). _(Server is a local stdio subprocess — no network/API. Optional
       `npm i -g typescript-language-server` / `pip install pyright`.)_
 - [x] **Task runner** — discovers npm scripts (`package.json`) + custom tasks
       (`vidus.tasks.json`) via a pure, tested `parseTasks`; a fuzzy **Run Task…** picker
-      (`workbench/task-picker.ts`, Ctrl+Shift+B) runs the chosen task in the workspace
-      terminal; **Rerun Last Task** (persisted). Palette + Terminal menu. ⬜ a Tasks panel
-      with live status; ⬜ Problems integration (parse task output → diagnostics).
+      (generic `workbench/list-picker.ts`, Ctrl+Shift+B) runs the chosen task in the workspace
+      terminal; **Rerun Last Task** (persisted). Palette + Terminal menu. ⬜ (stretch) Tasks
+      panel with live status; ⬜ (stretch) task-output → Problems.
 - [x] **Launch configs** — named Node debug targets from `vidus.launch.json`
       (`{ configurations: [{ name, program, args?, cwd? }] }`) via a pure, tested
       `parseLaunchConfigs`; a **Start Configuration…** picker (`workbench/launch-picker.ts`)
       resolves program/cwd against the root and starts the existing Node debugger (the
       `debug:start` chain now threads program `args`); **Restart Last Configuration**
-      (persisted). Palette + Run menu. ⬜ a config selector in the Debug panel; ⬜ non-Node
-      launch types.
+      (persisted). ✅ also a **config selector** in the Debug panel toolbar. Palette + Run
+      menu. ⬜ (stretch) non-Node launch types.
 - [x] **Debugger — Node, zero-install** ★ — `main/debug.ts` drives the V8 Inspector over CDP
       (bundled `ws`), no external adapter. Gutter breakpoints (persisted) + paused-line
       highlight, call stack, variables, program output, full stepping; `debug-service.ts` +
       `debug-panel.ts`. F5 start/continue · Shift+F5 stop · F9 breakpoint · F10/F11/Shift+F11
-      step (Run-without-debug moved to Ctrl+F5). ⬜ Python/other via DAP adapters; ⬜ conditional
-      breakpoints, watch expressions, variable-tree expansion, exception breakpoints.
+      step (Run-without-debug moved to Ctrl+F5). ✅ **conditional breakpoints** (Add Conditional
+      Breakpoint… → CDP `condition`), ✅ **watch expressions** (persisted, evaluated each pause),
+      ✅ **variable-tree expansion** (lazy `getProperties`), ✅ **exception breakpoints**
+      (none/uncaught/all, persisted, live). ⬜ (stretch) Python/other via DAP adapters.
 - **Acceptance:** symbols outline works offline; diagnostics list navigable; (with a server)
-  F12/F2/format work.
+  F12/F2/references/format/signature-help work; Node debugging with conditional/exception
+  breakpoints, watch, and launch configs. ✅
 
 ### P1.5 Platform UX & shell — 🟦 PARTIAL
 
@@ -270,9 +282,11 @@ main → editor → lang → workbench → tests) on `main`.
 
 **Next up (as of 2026-06-30):** ✅ **Find All References** (Shift+F12), ✅ the **task
 runner** (Run Task… / Ctrl+Shift+B), and ✅ **launch configs** (Debug: Start Configuration…
-from `vidus.launch.json`) all landed. ✅ the **LSP status
-indicator** (status-bar `● LSP`) and ✅ **signature help** also landed. With that the
-LSP-navigation set is complete. Remaining in **P1.4**: Problems integration for task output,
-a Debug-panel config selector — both lower priority, so P1.4 is essentially done.
+from `vidus.launch.json`) all landed. the **LSP status
+indicator**, **signature help**, **configurable LSP servers + idle shutdown**, the **Debug-panel
+config selector**, and the full **debugger UX** (conditional + exception breakpoints, watch
+expressions, variable-tree expansion) all landed — plus a SOLID cleanup extracting a generic
+`ListPicker<T>`. **P1.4 is DONE.** Next milestone: finish **P1.5** polish (in-app keybinding
+rebind UI, on-disk JSON settings) and **P1.6** design system toward shipping (P1.7).
 After that, the remaining **P1.5** polish (in-app keybinding rebind UI, on-disk JSON
 settings). P1.0–P1.3 done; P1.4 + P1.5 partial.
