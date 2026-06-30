@@ -6,6 +6,7 @@ import { registerAgent } from './agent'
 import { registerTerminal } from './terminal'
 import { registerLsp } from './lsp'
 import { registerDebug } from './debug'
+import { registerSettings } from './settings'
 import { buildAppMenu } from './menu'
 
 let mainWindow: BrowserWindow | null = null
@@ -57,6 +58,7 @@ app.whenReady().then(() => {
   registerTerminal(() => mainWindow)
   registerLsp(() => mainWindow)
   registerDebug(() => mainWindow)
+  registerSettings()
   Menu.setApplicationMenu(buildAppMenu(() => mainWindow))
   createWindow()
 

@@ -30,6 +30,7 @@ import { CommandRegistry } from './services/commands'
 import { KeybindingService } from './services/keybindings'
 import { CommandPalette } from './workbench/command-palette'
 import { ThemeService, THEMES } from './services/theme-service'
+import { SettingsStore } from './services/settings-store'
 import { showContextMenu } from './workbench/context-menu'
 import { toasts } from './workbench/notifications'
 import { debugService } from './services/debug-service'
@@ -80,9 +81,10 @@ const eolEl = document.getElementById('eol')!
 const envEl = document.getElementById('env')!
 const workspaceEl = document.getElementById('workspace')!
 
-const settings = loadSettings()
+const settingsStore = new SettingsStore()
+const settings = loadSettings(settingsStore)
 const fileService = new FileService()
-const themeService = new ThemeService()
+const themeService = new ThemeService(settingsStore)
 
 const themeBtn = document.getElementById('theme')!
 
@@ -1330,9 +1332,11 @@ commands.register({
 
 // Keybindings: resolve a chord → command from the registry. Ctrl+K is a second
 // default chord for the palette (alongside each command's own `key`).
-const keybindings = new KeybindingService(commands, [
-  { chord: 'Ctrl+K', command: 'view.commandPalette' }
-])
+const keybindings = new KeybindingService(
+  commands,
+  [{ chord: 'Ctrl+K', command: 'view.commandPalette' }],
+  settingsStore
+)
 
 document.getElementById('omnibox')!.addEventListener('click', () => palette.open())
 
@@ -1424,7 +1428,7 @@ function applyFont(): void {
   const fontFamily = fontSel.value
   const fontSize = Number(sizeSel.value)
   for (const ed of editors) ed.setFont(fontFamily, fontSize)
-  saveSettings({ fontFamily, fontSize })
+  saveSettings(settingsStore, { fontFamily, fontSize })
 }
 fontSel.addEventListener('change', applyFont)
 sizeSel.addEventListener('change', applyFont)

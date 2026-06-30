@@ -1,4 +1,5 @@
 import type { CommandRegistry } from './commands'
+import { SettingsStore } from './settings-store'
 
 /**
  * Keybinding service. Single responsibility: turn a keyboard event into a command
@@ -14,7 +15,7 @@ import type { CommandRegistry } from './commands'
  *   `Ctrl` means ctrl-or-cmd (Cmd is folded to Ctrl for cross-platform parity).
  */
 
-const STORAGE_KEY = 'vidus.keybindings'
+const SETTING_KEY = 'keybindings'
 
 /** Normalize a keyboard event to a canonical chord string. */
 export function eventToChord(e: KeyboardEvent): string | null {
@@ -49,7 +50,8 @@ export class KeybindingService {
    */
   constructor(
     private commands: CommandRegistry,
-    private extraDefaults: Array<{ chord: string; command: string }> = []
+    private extraDefaults: Array<{ chord: string; command: string }> = [],
+    private settings: SettingsStore = new SettingsStore()
   ) {
     this.overrides = this.loadOverrides()
     this.rebuild()
@@ -96,20 +98,11 @@ export class KeybindingService {
   }
 
   private loadOverrides(): Record<string, string> {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      const parsed = raw ? JSON.parse(raw) : {}
-      return parsed && typeof parsed === 'object' ? parsed : {}
-    } catch {
-      return {}
-    }
+    const stored = this.settings.get<Record<string, string>>(SETTING_KEY, {})
+    return stored && typeof stored === 'object' ? stored : {}
   }
 
   private saveOverrides(): void {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.overrides))
-    } catch {
-      /* storage unavailable (e.g. tests) — keep in-memory only */
-    }
+    this.settings.set(SETTING_KEY, this.overrides)
   }
 }

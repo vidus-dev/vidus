@@ -8,6 +8,12 @@ const api = {
     chrome: process.versions.chrome,
     node: process.versions.node
   },
+  settings: {
+    /** Synchronous snapshot of settings.json, read once at startup. */
+    readSync: (): Record<string, unknown> => ipcRenderer.sendSync('settings:read-sync'),
+    write: (data: Record<string, unknown>): Promise<void> =>
+      ipcRenderer.invoke('settings:write', data)
+  },
   fs: {
     openFolder: (): Promise<string | null> => ipcRenderer.invoke('fs:openFolder'),
     registerRoot: (root: string): Promise<void> => ipcRenderer.invoke('fs:registerRoot', root),

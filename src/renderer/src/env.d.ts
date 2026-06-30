@@ -23,6 +23,10 @@ interface VidusAgentConfig {
 
 interface VidusApi {
   versions: { electron: string; chrome: string; node: string }
+  settings: {
+    readSync(): Record<string, unknown>
+    write(data: Record<string, unknown>): Promise<void>
+  }
   fs: {
     openFolder(): Promise<string | null>
     registerRoot(root: string): Promise<void>

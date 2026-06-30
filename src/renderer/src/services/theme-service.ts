@@ -11,6 +11,8 @@
  * it and re-reads, so we never have to enumerate live views from here.
  */
 
+import type { SettingsStore } from './settings-store'
+
 export interface ThemeDef {
   id: string
   label: string
@@ -26,18 +28,18 @@ export const THEMES: ThemeDef[] = [
   { id: 'solarized-light', label: 'Solarized Light', dark: false }
 ]
 
-const STORAGE_KEY = 'vidus.theme'
+const SETTING_KEY = 'theme'
 export const THEME_EVENT = 'vidus:theme'
 
 export class ThemeService {
-  constructor() {
+  constructor(private settings: SettingsStore) {
     this.apply(this.current())
   }
 
   /** The persisted theme id (defaults to `auto`). */
   current(): string {
-    const id = localStorage.getItem(STORAGE_KEY)
-    return id && THEMES.some((t) => t.id === id) ? id : 'auto'
+    const id = this.settings.get(SETTING_KEY, 'auto')
+    return THEMES.some((t) => t.id === id) ? id : 'auto'
   }
 
   currentLabel(): string {
@@ -48,7 +50,7 @@ export class ThemeService {
   /** Switch to a theme, persist it, and notify listeners. */
   set(id: string): void {
     if (!THEMES.some((t) => t.id === id)) return
-    localStorage.setItem(STORAGE_KEY, id)
+    this.settings.set(SETTING_KEY, id)
     this.apply(id)
     window.dispatchEvent(new Event(THEME_EVENT))
   }

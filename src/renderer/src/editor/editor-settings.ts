@@ -8,6 +8,8 @@
  * "works" even when a given font is missing on the machine.
  */
 
+import type { SettingsStore } from '../services/settings-store'
+
 export interface FontOption {
   label: string
   value: string
@@ -39,27 +41,19 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   fontSize: 14
 }
 
-const KEY = 'vidus.editor.settings'
+const FAMILY_KEY = 'editor.fontFamily'
+const SIZE_KEY = 'editor.fontSize'
 
-export function loadSettings(): EditorSettings {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return { ...DEFAULT_SETTINGS }
-    const parsed = JSON.parse(raw) as Partial<EditorSettings>
-    return {
-      fontFamily:
-        typeof parsed.fontFamily === 'string' ? parsed.fontFamily : DEFAULT_SETTINGS.fontFamily,
-      fontSize: typeof parsed.fontSize === 'number' ? parsed.fontSize : DEFAULT_SETTINGS.fontSize
-    }
-  } catch {
-    return { ...DEFAULT_SETTINGS }
+export function loadSettings(store: SettingsStore): EditorSettings {
+  const fontFamily = store.get(FAMILY_KEY, DEFAULT_SETTINGS.fontFamily)
+  const fontSize = store.get(SIZE_KEY, DEFAULT_SETTINGS.fontSize)
+  return {
+    fontFamily: typeof fontFamily === 'string' ? fontFamily : DEFAULT_SETTINGS.fontFamily,
+    fontSize: typeof fontSize === 'number' ? fontSize : DEFAULT_SETTINGS.fontSize
   }
 }
 
-export function saveSettings(settings: EditorSettings): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(settings))
-  } catch {
-    /* storage unavailable — ignore */
-  }
+export function saveSettings(store: SettingsStore, settings: EditorSettings): void {
+  store.set(FAMILY_KEY, settings.fontFamily)
+  store.set(SIZE_KEY, settings.fontSize)
 }
