@@ -17,6 +17,7 @@ import { highlight as treeHighlight, isGrammarSupported } from '../lang/tree-sit
 import { CompletionController } from './controllers/completion-controller'
 import { FindController } from './controllers/find-controller'
 import { HoverController } from './controllers/hover-controller'
+import { SignatureController, type SignatureHelp } from './controllers/signature-controller'
 import {
   lineSelection as buildLineSelection,
   positionFromPoint,
@@ -92,6 +93,8 @@ export interface EditorOptions {
   lspComplete?: (line: number, character: number) => Promise<CompletionItem[]>
   /** Optional LSP hover (type info) for the hover tooltip. */
   lspHover?: (line: number, character: number) => Promise<string | null>
+  /** Optional LSP signature help, shown while typing call arguments. */
+  lspSignature?: (line: number, character: number) => Promise<SignatureHelp | null>
   /** Go to definition (F12) at the caret. Fire-and-forget; the host navigates. */
   onDefinition?: (line: number, character: number) => void
   /** Rename symbol (F2) at the caret. Fire-and-forget; the host applies the edits. */
@@ -176,6 +179,7 @@ export class Editor {
   private completion!: CompletionController
   private find!: FindController
   private hover!: HoverController
+  private signature!: SignatureController
   private editingHost!: EditingHost
 
   // LSP
@@ -189,6 +193,7 @@ export class Editor {
   private onChange?: () => void
   private lspComplete?: (line: number, character: number) => Promise<CompletionItem[]>
   private lspHover?: (line: number, character: number) => Promise<string | null>
+  private lspSignature?: (line: number, character: number) => Promise<SignatureHelp | null>
   private onDefinition?: (line: number, character: number) => void
   private onRename?: (line: number, character: number) => void
   private onReferences?: (line: number, character: number) => void
@@ -207,6 +212,7 @@ export class Editor {
     this.onChange = options.onChange
     this.lspComplete = options.lspComplete
     this.lspHover = options.lspHover
+    this.lspSignature = options.lspSignature
     this.onDefinition = options.onDefinition
     this.onRename = options.onRename
     this.onReferences = options.onReferences
@@ -249,6 +255,7 @@ export class Editor {
     this.completion = this.createCompletion()
     this.find = this.createFind()
     this.hover = this.createHover()
+    this.signature = this.createSignature()
     this.editingHost = this.createEditingHost()
     this.measureFont()
     this.attachEvents()
@@ -383,6 +390,7 @@ export class Editor {
     if (this.blinkTimer !== undefined) window.clearInterval(this.blinkTimer)
     if (this.highlightTimer !== undefined) window.clearTimeout(this.highlightTimer)
     this.hover.dispose()
+    this.signature.dispose()
     this.resizeObserver.disconnect()
     this.theme.dispose()
     this.wrapper.remove()
@@ -958,6 +966,25 @@ export class Editor {
     })
   }
 
+  /** Build the signature-help tooltip, giving it the narrow host it needs (DIP). */
+  private createSignature(): SignatureController {
+    return new SignatureController({
+      container: this.wrapper,
+      caret: () => {
+        const sel = this.primary()
+        return isCollapsed(sel) ? sel.active : null
+      },
+      anchor: (line, column) => ({
+        left: this.textX - this.scrollLeft + this.vcol(line, column) * this.charWidth,
+        lineTop: line * this.lineHeight - this.scrollTop,
+        lineHeight: this.lineHeight
+      }),
+      lspSignature: this.lspSignature
+        ? (line, character) => this.lspSignature!(line, character)
+        : undefined
+    })
+  }
+
   // ── Bracket matching ─────────────────────────────────────────────────────────
 
   private bracketMatch(): [Position, Position] | null {
@@ -1026,6 +1053,14 @@ export class Editor {
       return
     }
 
+    // Escape dismisses the signature tooltip (when the completion popup isn't the
+    // one handling Escape).
+    if (e.key === 'Escape' && this.signature.active && !this.completion.active) {
+      this.signature.hide()
+      e.preventDefault()
+      return
+    }
+
     // While the completion popup is open, capture navigation/accept keys.
     if (this.completion.active) {
       switch (e.key) {
@@ -1053,7 +1088,8 @@ export class Editor {
     if (mod && ['c', 'x', 'v'].includes(e.key.toLowerCase())) return
 
     if (mod && e.key === ' ') {
-      this.completion.maybeShow(true)
+      if (shift) this.signature.trigger()
+      else this.completion.maybeShow(true)
       e.preventDefault()
       return
     }
@@ -1179,6 +1215,12 @@ export class Editor {
       this.type(text)
     }
     this.completion.maybeShow()
+    // Signature help: open on `(`/`,`, close on `)`, and keep it current while
+    // the user types arguments inside an already-open call.
+    const last = text[text.length - 1]
+    if (last === '(' || last === ',') this.signature.trigger()
+    else if (last === ')') this.signature.hide()
+    else if (this.signature.active) this.signature.trigger()
   }
 
   /** Single-character input with auto-closing-pair handling. */
@@ -1296,6 +1338,7 @@ export class Editor {
     // selection and drag manually via document listeners, so nothing is lost.
     e.preventDefault()
     this.completion.close()
+    this.signature.hide()
     this.focus()
 
     // A click in a scrollbar lane scrolls instead of moving the caret.

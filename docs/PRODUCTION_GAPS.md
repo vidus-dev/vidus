@@ -67,7 +67,7 @@ security items are non-negotiable before anyone trusts this with real code.
 ## 🟡 P2 — Terminal / LSP / Lang
 
 - ⬜ Terminal: running a command while one is in-flight orphans the first child; no history/tab-completion; interactive tools hang; no cols/rows to child; theme read once. ([terminal.ts:50](../src/main/terminal.ts#L50))
-- 🟦 LSP: only TS+Python; ✅ status indicator; ✅ Problems panel; ✅ formatting; full-doc sync each change; idle servers never shut down; ⬜ signature help / code actions.
+- 🟦 LSP: only TS+Python; ✅ status indicator; ✅ Problems panel; ✅ formatting; ✅ signature help; full-doc sync each change; idle servers never shut down; ⬜ code actions.
 - ⬜ Tokenizer fallback caps bracket scan at 20k and ident scan at 20k — silent degrade on large files.
 
 ## 🟡 P2 — Product & platform
@@ -99,6 +99,13 @@ security items are non-negotiable before anyone trusts this with real code.
 
 ## Changelog
 
+- **2026-06-30 (P1.4):** **Signature help.** New `lsp:signatureHelp` IPC
+  (`textDocument/signatureHelp`; the mapper resolves LSP `[start,end]` parameter-label
+  offsets into plain strings) + preload/env wiring. A new `SignatureController`
+  (`editor/controllers/signature-controller.ts`) shows a caret-anchored tooltip with the
+  active parameter **bold**; it opens on typing `(`/`,`, refreshes while typing arguments,
+  closes on `)`/Escape/click, and Ctrl+Shift+Space forces it. Pure `splitLabel` helper
+  (+4 tests). Degrades silently with no server.
 - **2026-06-30 (P1.4):** **LSP status indicator.** A status-bar item (`● LSP`) reflects the
   active editor's language-server state — `◌` starting, `●` ready (accent green), `○`
   unavailable (tooltip nudges installing typescript-language-server / pyright), hidden when

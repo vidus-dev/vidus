@@ -124,6 +124,15 @@ const api = {
       character: number
     }): Promise<{ path: string; line: number; character: number }[]> =>
       ipcRenderer.invoke('lsp:references', p),
+    signatureHelp: (p: {
+      uri: string
+      line: number
+      character: number
+    }): Promise<{
+      signatures: { label: string; parameters: { label: string }[] }[]
+      activeSignature: number
+      activeParameter: number
+    } | null> => ipcRenderer.invoke('lsp:signatureHelp', p),
     rename: (p: {
       uri: string
       line: number

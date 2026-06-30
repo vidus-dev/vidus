@@ -104,6 +104,11 @@ interface VidusApi {
       line: number
       character: number
     }): Promise<{ path: string; line: number; character: number }[]>
+    signatureHelp(p: { uri: string; line: number; character: number }): Promise<{
+      signatures: { label: string; parameters: { label: string }[] }[]
+      activeSignature: number
+      activeParameter: number
+    } | null>
     rename(p: {
       uri: string
       line: number

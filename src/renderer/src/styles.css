@@ -959,6 +959,28 @@ body {
   pointer-events: none;
 }
 
+.editor__signature {
+  position: absolute;
+  z-index: 7;
+  display: none;
+  max-width: 520px;
+  padding: 5px 9px;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.editor__signature strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 /* ── Command palette ── */
 .palette-overlay {
   position: fixed;

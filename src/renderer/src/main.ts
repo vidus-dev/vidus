@@ -431,6 +431,11 @@ const registry: ViewRegistry = {
             ? (line, character) =>
                 lspAvailable ? lsp.hover({ uri, line, character }) : Promise.resolve(null)
             : undefined,
+        lspSignature:
+          hasInitialPath && lsp
+            ? (line, character) =>
+                lspAvailable ? lsp.signatureHelp({ uri, line, character }) : Promise.resolve(null)
+            : undefined,
         onDefinition:
           hasInitialPath && lsp
             ? (line, character) => {

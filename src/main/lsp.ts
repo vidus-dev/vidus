@@ -34,6 +34,10 @@ const CAPABILITIES = {
     publishDiagnostics: { relatedInformation: false },
     definition: { dynamicRegistration: false, linkSupport: true },
     references: { dynamicRegistration: false },
+    signatureHelp: {
+      dynamicRegistration: false,
+      signatureInformation: { parameterInformation: { labelOffsetSupport: true } }
+    },
     rename: { dynamicRegistration: false, prepareSupport: false },
     formatting: { dynamicRegistration: false }
   },
@@ -314,6 +318,45 @@ function mapReferences(result: unknown): { path: string; line: number; character
   return out
 }
 
+interface SignatureHelpResult {
+  signatures: { label: string; parameters: { label: string }[] }[]
+  activeSignature: number
+  activeParameter: number
+}
+
+/**
+ * A signatureHelp result → a renderable structure with parameter labels resolved
+ * to plain strings (LSP allows them as `[start, end]` offsets into the signature
+ * label, which we slice here so the renderer only deals with strings).
+ */
+function mapSignatureHelp(result: unknown): SignatureHelpResult | null {
+  const r = result as {
+    signatures?: Array<{ label?: unknown; parameters?: Array<{ label?: unknown }> }>
+    activeSignature?: unknown
+    activeParameter?: unknown
+  }
+  if (!r || !Array.isArray(r.signatures) || r.signatures.length === 0) return null
+  const signatures = r.signatures.map((s) => {
+    const label = typeof s.label === 'string' ? s.label : ''
+    const params = Array.isArray(s.parameters) ? s.parameters : []
+    return {
+      label,
+      parameters: params.map((p) => {
+        let plabel = ''
+        if (typeof p.label === 'string') plabel = p.label
+        else if (Array.isArray(p.label) && p.label.length === 2)
+          plabel = label.slice(p.label[0] as number, p.label[1] as number)
+        return { label: plabel }
+      })
+    }
+  })
+  return {
+    signatures,
+    activeSignature: typeof r.activeSignature === 'number' ? r.activeSignature : 0,
+    activeParameter: typeof r.activeParameter === 'number' ? r.activeParameter : 0
+  }
+}
+
 interface RawTextEdit {
   range: LspRange
   newText: string
@@ -430,6 +473,23 @@ export function registerLsp(getWindow: () => BrowserWindow | null): void {
           position: { line, character }
         })
         return mapDefinition(result)
+      } catch {
+        return null
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'lsp:signatureHelp',
+    async (_e, { uri, line, character }: { uri: string; line: number; character: number }) => {
+      const server = docToServer.get(uri)
+      if (!server) return null
+      try {
+        const result = await request(server, 'textDocument/signatureHelp', {
+          textDocument: { uri },
+          position: { line, character }
+        })
+        return mapSignatureHelp(result)
       } catch {
         return null
       }
