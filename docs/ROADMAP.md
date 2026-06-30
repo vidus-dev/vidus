@@ -206,14 +206,24 @@ design language.
       command + menu). ⬜ named **layout presets**; ⬜ drop-zone threshold tuning.
 - [ ] **Pass 4 — cosmetic:** micro-animations, optional mascot/presence (last).
 
-### P1.7 Ship the IDE — ⬜
+### P1.7 Ship the IDE — 🟦 PARTIAL
 
-- [ ] **CSP** meta/header (P0 security #8 still open); warn when `safeStorage` key encryption unavailable (#9).
-- [ ] **electron-builder** config per-OS (icons, file associations) — scripts exist (`package`, `package:dir`).
-- [ ] **Code signing / notarization** + **auto-update**.
+- [x] **CSP** (closes P0 #8) — `main/security.ts` sets a CSP response header on the renderer
+      session: strict in prod (`'self'` scripts + `'wasm-unsafe-eval'`, no inline/remote/object/
+      framing), dev-relaxed for Vite HMR; gated on `ELECTRON_RENDERER_URL`.
+- [x] **safeStorage warning** (closes P0 #9) — `agent:setConfig` reports when a key was saved
+      without OS encryption (no keyring); the agent panel warns it's stored in plain text.
+- [x] **electron-builder per-OS** — Windows NSIS + **mac dmg (x64/arm64)** + **linux AppImage**;
+      `asarUnpack` now includes **node-pty's native module**. ⬜ real app icons (`build/icon.*`);
+      ⬜ file associations.
+- [x] **Accessibility baseline** — keyboard-only focus ring (`:focus-visible`), aria-labels on
+      icon-only activity-bar buttons (+ toolbar role), editor textarea labelled, decorative
+      canvas/minimap `aria-hidden`. ⬜ full screen-reader **editor mirror**; ⬜ panel keyboard-nav audit.
+- [ ] **Code signing / notarization** + **auto-update** (needs certs + an update feed — release infra).
 - [ ] **E2E tests** (Playwright + Electron); crash reporting.
-- [ ] **Accessibility baseline** — keyboard nav across panels, screen-reader textarea mirror, focus outlines.
 - **Acceptance:** signed installer that auto-updates; green E2E smoke; basic a11y pass.
+- **Status:** the two P0 security gaps are closed and the app is cross-platform-packageable;
+  signing/auto-update/E2E remain (require certs + CI release infra).
 
 ---
 

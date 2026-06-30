@@ -31,8 +31,8 @@ security items are non-negotiable before anyone trusts this with real code.
 | #   | Gap                                                                                                                                                           | Where                                        | Status |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------ |
 | 7   | **`fs` IPC has no path validation.** Agent tools sandbox to root, but `fs:readFile/writeFile/readDir` accept ANY absolute path → read/write anywhere on disk. | [main/index.ts:56](../src/main/index.ts#L56) | ✅     |
-| 8   | **No Content-Security-Policy.** No CSP meta tag / header while rendering arbitrary file contents + model output.                                              | [index.html](../src/renderer/index.html)     | ⬜     |
-| 9   | **API keys fall back to plaintext** when `safeStorage` is unavailable (e.g. Linux without keyring), with no warning.                                          | [agent.ts:77](../src/main/agent.ts#L77)      | ⬜     |
+| 8   | **No Content-Security-Policy.** Now set as a response header in `main/security.ts` (strict prod / dev-relaxed for HMR) — blocks remote/inline scripts, objects, framing.                                              | [main/security.ts](../src/main/security.ts)     | ✅     |
+| 9   | **API keys fall back to plaintext** when `safeStorage` is unavailable. Still falls back (by necessity), but `setConfig` now reports it and the agent panel warns the user.                                          | [agent.ts](../src/main/agent.ts)      | ✅     |
 
 ## 🟠 P1 — Editor
 
@@ -78,7 +78,7 @@ security items are non-negotiable before anyone trusts this with real code.
 - ⬜ Explorer read-only: no create/rename/delete/move, context menu, multi-select, icons, git decorations; loses expansion state; no refresh after writes.
 - ⬜ No packaging: no electron-builder, signing, or auto-update — cannot be distributed.
 - ⬜ Window state (size/pos/maximized) not persisted.
-- ⬜ Accessibility: none (canvas editor has no ARIA/screen-reader support).
+- 🟦 Accessibility: baseline landed (keyboard `:focus-visible` ring, aria-labels on icon nav, labelled editor textarea, decorative canvas `aria-hidden`); ⬜ full screen-reader editor mirror.
 
 ## 🟡 P2 — Engineering process
 
@@ -99,6 +99,15 @@ security items are non-negotiable before anyone trusts this with real code.
 
 ## Changelog
 
+- **2026-06-30 (P1.7):** **Ship hardening.** Closed both open P0 security items:
+  **CSP** (`main/security.ts` sets a Content-Security-Policy response header — strict in prod
+  with `'wasm-unsafe-eval'` for tree-sitter, dev-relaxed for Vite HMR) and the **plaintext-key
+  warning** (`agent:setConfig` flags keys saved without OS encryption; the agent panel toasts
+  a warning). **Packaging:** electron-builder gained mac (dmg x64/arm64) + linux (AppImage)
+  targets and now `asarUnpack`s node-pty's native module. **Accessibility baseline:**
+  keyboard-only `:focus-visible` ring, aria-labels on icon-only activity-bar buttons (+ toolbar
+  role), labelled editor textarea, `aria-hidden` on the decorative canvas/minimap. Remaining
+  P1.7: code signing/notarization + auto-update, E2E (Playwright), full screen-reader editor mirror.
 - **2026-06-30 (P1.5 — complete):** **On-disk settings.** User preferences (theme, editor
   font family/size, keybinding overrides) now persist to `settings.json` in the app userData
   dir instead of localStorage — inspectable, hand-editable, portable. New `main/settings.ts`
