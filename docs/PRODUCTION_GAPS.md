@@ -76,14 +76,14 @@ security items are non-negotiable before anyone trusts this with real code.
 - ✅ Settings/preferences panel (Ctrl+,) with theme/font/keybinding rebinding; ✅ on-disk `settings.json`. ⬜ (stretch) per-workspace settings.
 - ⬜ No git/SCM integration.
 - ⬜ Explorer read-only: no create/rename/delete/move, context menu, multi-select, icons, git decorations; loses expansion state; no refresh after writes.
-- ⬜ No packaging: no electron-builder, signing, or auto-update — cannot be distributed.
+- 🟦 Packaging: ✅ electron-builder (win/mac/linux) + auto-update wiring + a release workflow; ⬜ real signing certs + icons (operational).
 - ⬜ Window state (size/pos/maximized) not persisted.
 - 🟦 Accessibility: baseline landed (keyboard `:focus-visible` ring, aria-labels on icon nav, labelled editor textarea, decorative canvas `aria-hidden`); ⬜ full screen-reader editor mirror.
 
 ## 🟡 P2 — Engineering process
 
 - 🟦 **Zero tests, no test runner, no CI, no ESLint/Prettier.** Biggest long-term risk given fiddly column/selection/tokenizer math.
-- ⬜ No error boundaries / logging / crash reporting.
+- ✅ Crash reporting (local dumps) + on-disk error log (main + renderer uncaught errors) via `main/logging.ts`.
 
 ---
 
@@ -99,6 +99,17 @@ security items are non-negotiable before anyone trusts this with real code.
 
 ## Changelog
 
+- **2026-06-30 (P1.7 — engineering complete):** **Crash/error logging, auto-update, release
+  pipeline.** `main/logging.ts` starts `crashReporter` (local dumps, no upload) and appends
+  uncaught main + renderer errors to `userData/logs/main.log` (renderer forwards via a `log`
+  bridge + global `error`/`unhandledrejection` handlers and shows one toast). `main/updater.ts`
+  (electron-updater) checks GitHub Releases on startup in packaged builds and offers a restart on
+  download; **Help → Check for Updates…** for a manual check. electron-builder gained a `publish`
+  block (`vidus-dev/vidus`) and `mac.notarize`; `.github/workflows/release.yml` builds + publishes
+  on a `v*` tag across all three OSes, with code-signing/notarization auto-enabled when the cert
+  secrets are present. `build/README.md` documents the icon assets still needed. Remaining P1.7
+  is purely operational: real certs + icon art (supplied as CI secrets/assets), plus the optional
+  screen-reader editor mirror.
 - **2026-06-30 (P1.7):** **E2E smoke tests.** Playwright + Electron harness (`playwright.config.ts`,
   `e2e/smoke.spec.ts`): launches the built app in an isolated user-data dir and asserts the shell
   boots (activity bar, status bar, `Ln 1, Col 1`), the command palette opens/closes via keyboard,

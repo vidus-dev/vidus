@@ -1,4 +1,5 @@
 import { app, Menu, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import { checkForUpdatesManually } from './updater'
 
 /**
  * The native application menu. Single responsibility: define the OS menu shell and
@@ -153,7 +154,13 @@ export function buildAppMenu(getWindow: () => BrowserWindow | null): Menu {
 
   template.push({
     role: 'help',
-    submenu: [cmd('Welcome', 'view.welcome'), cmd('About Vidus', 'help.about')]
+    submenu: [
+      cmd('Welcome', 'view.welcome'),
+      // Update check is a main-process action, so it runs directly (not via the
+      // renderer command bridge).
+      { label: 'Check for Updates…', click: () => void checkForUpdatesManually(getWindow) },
+      cmd('About Vidus', 'help.about')
+    ]
   })
 
   return Menu.buildFromTemplate(template)

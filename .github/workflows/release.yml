@@ -1,0 +1,39 @@
+name: Release
+
+# Build, (optionally) sign, and publish installers to GitHub Releases when a
+# version tag is pushed, e.g. `git tag v0.1.0 && git push origin v0.1.0`.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # create the GitHub Release + upload artifacts
+
+jobs:
+  release:
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # electron-builder builds, rebuilds node-pty for Electron's ABI (npmRebuild),
+      # signs when the cert env vars below are present, and publishes the artifacts.
+      - run: npm run build
+      - run: npx electron-builder --publish always
+        env:
+          # Publishing to GitHub Releases (same-repo token).
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Code-signing cert (Windows .pfx and/or macOS .p12). Builds stay unsigned
+          # if these are unset — signing turns on automatically when they're provided.
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          # macOS notarization (Apple). Notarization is skipped if unset.
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}

@@ -36,6 +36,21 @@ import { toasts } from './workbench/notifications'
 import { debugService } from './services/debug-service'
 import { DebugPanel } from './workbench/debug-panel'
 
+// Surface uncaught renderer errors: log them to the main process (on-disk log)
+// and show a single non-blocking toast, rather than failing silently.
+let errorToastShown = false
+window.addEventListener('error', (e) => {
+  window.vidus?.log.error(`${e.message} @ ${e.filename}:${e.lineno}:${e.colno}`)
+  if (!errorToastShown) {
+    errorToastShown = true
+    toasts.error('An unexpected error occurred. See the log for details.')
+  }
+})
+window.addEventListener('unhandledrejection', (e) => {
+  const reason = e.reason instanceof Error ? e.reason.stack : String(e.reason)
+  window.vidus?.log.error(`unhandledrejection: ${reason}`)
+})
+
 const app = document.getElementById('app')!
 
 app.innerHTML = `

@@ -14,6 +14,9 @@ const api = {
     write: (data: Record<string, unknown>): Promise<void> =>
       ipcRenderer.invoke('settings:write', data)
   },
+  log: {
+    error: (message: string): void => ipcRenderer.send('log:error', message)
+  },
   fs: {
     openFolder: (): Promise<string | null> => ipcRenderer.invoke('fs:openFolder'),
     registerRoot: (root: string): Promise<void> => ipcRenderer.invoke('fs:registerRoot', root),

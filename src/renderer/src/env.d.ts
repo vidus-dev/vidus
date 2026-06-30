@@ -27,6 +27,9 @@ interface VidusApi {
     readSync(): Record<string, unknown>
     write(data: Record<string, unknown>): Promise<void>
   }
+  log: {
+    error(message: string): void
+  }
   fs: {
     openFolder(): Promise<string | null>
     registerRoot(root: string): Promise<void>

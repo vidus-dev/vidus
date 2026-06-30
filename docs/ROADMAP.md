@@ -206,7 +206,7 @@ design language.
       command + menu). ⬜ named **layout presets**; ⬜ drop-zone threshold tuning.
 - [ ] **Pass 4 — cosmetic:** micro-animations, optional mascot/presence (last).
 
-### P1.7 Ship the IDE — 🟦 PARTIAL
+### P1.7 Ship the IDE — ✅ DONE (engineering); ⬜ release ops (certs/icons)
 
 - [x] **CSP** (closes P0 #8) — `main/security.ts` sets a CSP response header on the renderer
       session: strict in prod (`'self'` scripts + `'wasm-unsafe-eval'`, no inline/remote/object/
@@ -223,11 +223,24 @@ design language.
       in an isolated user-data dir and asserts: the shell boots (activity bar, status bar), the
       command palette opens/closes via keyboard, and the secure preload bridge is present with no
       raw-Node leak. `npm run e2e` (builds first); a CI `e2e` job runs it under xvfb.
-- [ ] **Code signing / notarization** + **auto-update** (needs certs + an update feed — release infra).
-- [ ] crash reporting; full screen-reader editor mirror.
+- [x] **Crash reporting + error logging** — `main/logging.ts`: `crashReporter` (local dumps,
+      no upload), uncaught main exceptions/rejections + renderer errors appended to
+      `userData/logs/main.log` (renderer forwards via a `log` bridge + global handlers, with a
+      single toast).
+- [x] **Auto-update wiring** — `main/updater.ts` (electron-updater) checks GitHub Releases on
+      startup (packaged builds only) and offers a restart when an update downloads; **Help →
+      Check for Updates…**. electron-builder `publish` points at `vidus-dev/vidus`.
+- [x] **Release pipeline + signing config** — `.github/workflows/release.yml` builds on a `v*`
+      tag across win/mac/linux and publishes; signing turns on automatically when
+      `CSC_LINK`/`CSC_KEY_PASSWORD` (+ Apple notarization vars) are set as repo secrets.
+- [ ] **Supply release assets/creds (operational):** real code-signing certs (Apple Developer
+      ID + Windows cert) as CI secrets, and app icons in `build/` (`icon.{ico,icns,png}`).
+- [ ] (stretch) full screen-reader **editor mirror** (a sizable a11y feature on the canvas editor).
 - **Acceptance:** signed installer that auto-updates; green E2E smoke ✅; basic a11y pass ✅.
-- **Status:** P0 security closed, cross-platform packaging, a11y baseline, and a green E2E smoke
-  suite. Only signing/notarization + auto-update (release infra needing certs) remain.
+- **Status — engineering complete.** CSP + key-warning (P0s), cross-platform packaging, a11y
+  baseline, E2E smoke, crash/error logging, auto-update, and a release/signing pipeline are all
+  in. What remains is purely **operational** — certificates and icon art you supply as
+  secrets/assets — plus the optional SR editor mirror.
 
 ---
 

@@ -8,6 +8,8 @@ import { registerLsp } from './lsp'
 import { registerDebug } from './debug'
 import { registerSettings } from './settings'
 import { registerCsp } from './security'
+import { registerLogging } from './logging'
+import { initAutoUpdate } from './updater'
 import { buildAppMenu } from './menu'
 
 let mainWindow: BrowserWindow | null = null
@@ -54,6 +56,7 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
+  registerLogging()
   registerCsp(Boolean(process.env['ELECTRON_RENDERER_URL']))
   registerFiles(() => mainWindow)
   registerAgent(() => mainWindow)
@@ -63,6 +66,7 @@ app.whenReady().then(() => {
   registerSettings()
   Menu.setApplicationMenu(buildAppMenu(() => mainWindow))
   createWindow()
+  initAutoUpdate(() => mainWindow)
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -44,6 +44,8 @@ mac:
         - arm64
   category: public.app-category.developer-tools
   artifactName: ${productName}-${version}-${arch}.${ext}
+  # Notarization runs when APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID are set.
+  notarize: true
 
 linux:
   target:
@@ -57,3 +59,14 @@ nsis:
   allowToChangeInstallationDirectory: true
   shortcutName: Vidus
   createDesktopShortcut: true
+
+# Update feed for electron-updater: GitHub Releases. Publishing a release with the
+# built artifacts makes the in-app updater (Help → Check for Updates…) work.
+# Code signing is supplied at build time via env vars (no config needed):
+#   - Windows: CSC_LINK + CSC_KEY_PASSWORD (a .pfx)
+#   - macOS:   CSC_LINK + CSC_KEY_PASSWORD, plus APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD
+#              / APPLE_TEAM_ID for notarization (mac.notarize below).
+publish:
+  - provider: github
+    owner: vidus-dev
+    repo: vidus
