@@ -3,7 +3,7 @@
 > The precise, self-contained plan. Written so work can resume after context is
 > lost. **Supersedes the status table in `IMPLEMENTATION_PLAN.md`** (that file is
 > historical). Companions: `ARCHITECTURE.md` (how we build — SOLID/layers),
-> `FEATURE_INVENTORY.md` (full IDE feature catalogue vs current status — the parity map),
+> `FEATURE_INVENTORY.md` (running checklist of what a real IDE needs vs what we have),
 > `ARCHITECTURE_SEGMENTS.md` (the 23 segments A–W + AI), `PRODUCTION_GAPS.md`
 > (triage + changelog). Last updated: 2026-06-30.
 >
