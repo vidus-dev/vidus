@@ -110,6 +110,8 @@ const api = {
     didChange: (p: { uri: string; version: number; text: string }): Promise<void> =>
       ipcRenderer.invoke('lsp:didChange', p),
     didClose: (uri: string): Promise<void> => ipcRenderer.invoke('lsp:didClose', { uri }),
+    setServers: (overrides: Record<string, { cmd: string; args: string[] }>): Promise<void> =>
+      ipcRenderer.invoke('lsp:setServers', overrides),
     completion: (p: { uri: string; line: number; character: number }): Promise<unknown[]> =>
       ipcRenderer.invoke('lsp:completion', p),
     hover: (p: { uri: string; line: number; character: number }): Promise<string | null> =>

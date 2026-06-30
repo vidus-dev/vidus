@@ -15,7 +15,16 @@ interface Server {
   nextId: number
   pending: Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>
   ready: boolean
+  /** The `servers` map key, for cleanup. */
+  key: string
+  /** Open document uris this server is serving. */
+  openDocs: Set<string>
+  /** Pending idle-shutdown timer (set when no docs are open). */
+  idleTimer: ReturnType<typeof setTimeout> | null
 }
+
+/** Shut an idle server down after this long with no open documents. */
+const IDLE_SHUTDOWN_MS = 5 * 60_000
 
 // languageId → how to launch its server. The user installs these globally.
 const SERVERS: Record<string, { cmd: string; args: string[] }> = {
@@ -46,6 +55,39 @@ const CAPABILITIES = {
 
 const servers = new Map<string, Promise<Server | null>>()
 const docToServer = new Map<string, Server>()
+
+// User-supplied server overrides (languageId → launch command), set from the
+// renderer via `lsp:setServers` (read from a workspace's vidus.lsp.json).
+let userServers: Record<string, { cmd: string; args: string[] }> = {}
+
+/** The launch config for a language: a user override wins over the built-in default. */
+function serverConfigFor(languageId: string): { cmd: string; args: string[] } | undefined {
+  return userServers[languageId] ?? SERVERS[languageId]
+}
+
+function serverKey(cmd: string, root: string): string {
+  return `${cmd}|${root}`
+}
+
+/** Cancel a pending idle-shutdown (a document just opened on this server). */
+function cancelIdleShutdown(server: Server): void {
+  if (server.idleTimer) {
+    clearTimeout(server.idleTimer)
+    server.idleTimer = null
+  }
+}
+
+/** Schedule shutdown of a server that now has no open documents. */
+function scheduleIdleShutdown(server: Server): void {
+  cancelIdleShutdown(server)
+  server.idleTimer = setTimeout(() => {
+    try {
+      server.proc.kill() // the 'exit' handler clears the maps
+    } catch {
+      /* already gone */
+    }
+  }, IDLE_SHUTDOWN_MS)
+}
 
 function frame(msg: unknown): Buffer {
   const json = Buffer.from(JSON.stringify(msg), 'utf8')
@@ -150,7 +192,7 @@ function startServer(
   root: string,
   getWindow: () => BrowserWindow | null
 ): Promise<Server | null> {
-  const cfg = SERVERS[languageId]
+  const cfg = serverConfigFor(languageId)
   if (!cfg) return Promise.resolve(null)
 
   let proc: ChildProcess
@@ -169,7 +211,10 @@ function startServer(
     buffer: Buffer.alloc(0),
     nextId: 0,
     pending: new Map(),
-    ready: false
+    ready: false,
+    key: serverKey(cfg.cmd, root),
+    openDocs: new Set(),
+    idleTimer: null
   }
   let failed = false
   proc.on('error', () => {
@@ -215,9 +260,9 @@ function getServer(
   root: string,
   getWindow: () => BrowserWindow | null
 ): Promise<Server | null> {
-  const cfg = SERVERS[languageId]
+  const cfg = serverConfigFor(languageId)
   if (!cfg) return Promise.resolve(null)
-  const key = `${cfg.cmd}|${root}`
+  const key = serverKey(cfg.cmd, root)
   let existing = servers.get(key)
   if (!existing) {
     existing = startServer(languageId, root, getWindow)
@@ -402,6 +447,8 @@ export function registerLsp(getWindow: () => BrowserWindow | null): void {
       const server = await getServer(languageId, root, getWindow)
       if (!server) return { available: false }
       docToServer.set(uri, server)
+      server.openDocs.add(uri)
+      cancelIdleShutdown(server)
       notify(server, 'textDocument/didOpen', {
         textDocument: { uri, languageId, version, text }
       })
@@ -424,9 +471,22 @@ export function registerLsp(getWindow: () => BrowserWindow | null): void {
 
   ipcMain.handle('lsp:didClose', (_e, { uri }: { uri: string }) => {
     const server = docToServer.get(uri)
-    if (server) notify(server, 'textDocument/didClose', { textDocument: { uri } })
+    if (server) {
+      notify(server, 'textDocument/didClose', { textDocument: { uri } })
+      server.openDocs.delete(uri)
+      if (server.openDocs.size === 0) scheduleIdleShutdown(server)
+    }
     docToServer.delete(uri)
   })
+
+  // Configure server launch commands (languageId → { cmd, args }) from the
+  // renderer (read from a workspace's vidus.lsp.json). Affects future launches.
+  ipcMain.handle(
+    'lsp:setServers',
+    (_e, overrides: Record<string, { cmd: string; args: string[] }>) => {
+      userServers = overrides ?? {}
+    }
+  )
 
   ipcMain.handle(
     'lsp:completion',

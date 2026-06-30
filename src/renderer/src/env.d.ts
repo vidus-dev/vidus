@@ -93,6 +93,7 @@ interface VidusApi {
     }): Promise<{ available: boolean }>
     didChange(p: { uri: string; version: number; text: string }): Promise<void>
     didClose(uri: string): Promise<void>
+    setServers(overrides: Record<string, { cmd: string; args: string[] }>): Promise<void>
     completion(p: { uri: string; line: number; character: number }): Promise<VidusLspCompletion[]>
     hover(p: { uri: string; line: number; character: number }): Promise<string | null>
     definition(p: {

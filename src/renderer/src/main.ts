@@ -18,6 +18,7 @@ import { ReferencesStore } from './services/references'
 import { ReferencesPanel } from './workbench/references-panel'
 import { parseTasks, type Task } from './services/tasks'
 import { parseLaunchConfigs, type LaunchConfig } from './services/launch'
+import { parseLspServers } from './services/lsp-config'
 import { ListPicker } from './workbench/list-picker'
 import { SymbolsPanel } from './workbench/symbols-panel'
 import { SettingsPanel } from './workbench/settings-panel'
@@ -758,7 +759,10 @@ const defaultLayout: SerializedLayout = {
 // (mounted during dock construction) makes its first read. The IPC message is
 // enqueued ahead of any readDir, so the root is registered in time.
 const restoredRoot = localStorage.getItem('vidus.workspace')
-if (restoredRoot) void fileService.registerRoot(restoredRoot)
+if (restoredRoot) {
+  void fileService.registerRoot(restoredRoot)
+  void configureLspServers(restoredRoot)
+}
 
 const dock = new DockManager(stage, registry, defaultLayout)
 
@@ -846,8 +850,22 @@ function applyWorkspace(dir: string): void {
   localStorage.setItem('vidus.workspace', dir)
   setWorkspaceLabel(dir)
   ExplorerView.refreshAll(dir)
+  void configureLspServers(dir)
   const recent = [dir, ...recentFolders().filter((d) => d !== dir)].slice(0, 8)
   localStorage.setItem(RECENT_KEY, JSON.stringify(recent))
+}
+
+/** Read the workspace's vidus.lsp.json (if any) and push server overrides to main. */
+async function configureLspServers(root: string): Promise<void> {
+  const lsp = window.vidus?.lsp
+  if (!lsp) return
+  let overrides: Record<string, { cmd: string; args: string[] }> = {}
+  try {
+    overrides = parseLspServers(await fileService.readFile(joinPath(root, 'vidus.lsp.json')))
+  } catch {
+    /* absent — fall back to built-in defaults */
+  }
+  void lsp.setServers(overrides)
 }
 
 async function openWorkspace(): Promise<void> {
