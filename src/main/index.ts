@@ -7,6 +7,7 @@ import { registerTerminal } from './terminal'
 import { registerLsp } from './lsp'
 import { registerDebug } from './debug'
 import { registerSettings } from './settings'
+import { registerCsp } from './security'
 import { buildAppMenu } from './menu'
 
 let mainWindow: BrowserWindow | null = null
@@ -53,6 +54,7 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
+  registerCsp(Boolean(process.env['ELECTRON_RENDERER_URL']))
   registerFiles(() => mainWindow)
   registerAgent(() => mainWindow)
   registerTerminal(() => mainWindow)

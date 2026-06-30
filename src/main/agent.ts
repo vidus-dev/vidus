@@ -431,14 +431,18 @@ export function registerAgent(getWindow: () => BrowserWindow | null): void {
         model: payload.model,
         baseURL: payload.baseURL
       })
+      // True when a key was just persisted without OS-level encryption (e.g. Linux
+      // without a keyring) — the renderer surfaces this so the user isn't surprised.
+      let insecureKey = false
       if (payload.apiKey) {
         const keys = await loadKeys()
         keys[payload.providerId] = payload.apiKey
         await saveKeys(keys)
+        insecureKey = !safeStorage.isEncryptionAvailable()
       }
       provider = null // force rebuild on next send
       stopAgent() // don't leave a turn wedged against the old config
-      return true
+      return { ok: true, insecureKey }
     }
   )
 

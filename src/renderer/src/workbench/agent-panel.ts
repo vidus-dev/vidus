@@ -7,6 +7,8 @@
  * and renders streamed events over the secure bridge.
  */
 
+import { toasts } from './notifications'
+
 interface AgentPanelOptions {
   getWorkspaceRoot: () => string | null
 }
@@ -122,12 +124,17 @@ export class AgentPanel {
     save.className = 'chip chip--accent'
     save.textContent = 'Save'
     save.addEventListener('click', async () => {
-      await window.vidus!.agent.setConfig({
+      const result = await window.vidus!.agent.setConfig({
         providerId: providerSel.value,
         model: modelInput.input.value.trim(),
         baseURL: baseInput.input.value.trim(),
         apiKey: keyInput.input.value.trim() || undefined
       })
+      if (result.insecureKey) {
+        toasts.warn(
+          'API key saved without OS encryption (no system keyring available) — it is stored in plain text on disk.'
+        )
+      }
       void this.init()
     })
 

@@ -49,7 +49,7 @@ interface VidusApi {
       model: string
       baseURL: string
       apiKey?: string
-    }): Promise<boolean>
+    }): Promise<{ ok: boolean; insecureKey: boolean }>
     send(text: string, root: string): Promise<void>
     approve(id: string, allow: boolean): Promise<void>
     stop(): Promise<boolean>
