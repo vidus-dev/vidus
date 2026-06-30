@@ -5,10 +5,6 @@ Cursor on top of it) actually needs, and how much of it Vidus has. We started it
 after shipping Phase 1 so we'd stop kidding ourselves about being "done" — the
 editor core is solid, but there are whole pillars we haven't touched.
 
-Reference for the AI parts: there's an aider checkout on the box at
-`Desktop/aider` — its `coders/`, `repomap.py`, and `repo.py` are the clearest
-prior art we have, so a lot of the AI notes below point at it.
-
 `[x]` = working, `[~]` = partial / rough edges, `[ ]` = not started. Last updated 2026-06-30.
 
 ## The short version
@@ -95,10 +91,10 @@ We have nothing here yet. This is the highest-value gap. A reasonable first cut:
 - [ ] Stage/unstage/discard at file and hunk level
 - [ ] Commit (+ amend), branch switch/create, push/pull/fetch/sync
 - [ ] Blame, history/log, merge-conflict UI
-- [ ] AI-generated commit messages (aider's `repo.py::get_commit_message` is the model)
+- [ ] AI-generated commit messages
 
-aider's `repo.py` is worth reading before we start — it already does tracked/dirty
-file tracking, diffs, and auto-commit against GitPython, and we can borrow the shape.
+A thin wrapper over the user's `git` (tracked/dirty files, diffs, staged state) plus
+our existing diff viewer is most of this — we don't need a heavy git library.
 
 ## Run & debug
 
@@ -158,25 +154,47 @@ Roughly in the order we'd want to build it:
 - [ ] **Chat with the codebase** — render markdown in the agent panel, make
   `file:line` references clickable so they open the editor there (K1)
 - [ ] **@-mentions + ambient context** — `@file`/`@symbol` autocomplete, and auto-feed
-  the active file / selection / diagnostics / branch (K2). aider's `/add` and
-  `/read-only` are the same idea.
+  the active file / selection / diagnostics / branch (K2)
 - [ ] **Multi-file edits + diff viewer** — batched edit plans, never silently write,
-  accept/reject per hunk (K3). aider has four edit formats worth studying before we
-  pick ours: search/replace blocks (`editblock`), unified diff (`udiff`), whole-file,
-  and `patch`. Search/replace blocks are the most robust in practice.
+  accept/reject per hunk (K3). A few edit formats are worth weighing before we commit:
+  search/replace blocks, unified diff, whole-file rewrite, and patch. Search/replace
+  blocks tend to be the most robust on real files.
 - [ ] **Inline AI (Ctrl+K)** — selection → explain/refactor/fix/tests/optimize, with
   an inline diff (K4)
 - [ ] **Agent mode** — run tests, read the output, fix, repeat, with step visibility
-  and guardrails (K5). aider's `/test` + `/lint` loop is the reference.
+  and guardrails (K5)
 - [ ] **Code intelligence index** — symbol/AST index built on startup and kept fresh
   by the watcher, plus embeddings for semantic search, feeding Quick Open / go-to-symbol
-  / the agent (X). aider's `repomap.py` is the standout idea here: tree-sitter "tags"
-  ranked by graph centrality (PageRank) to fit the most relevant code into the token
-  budget. We should basically reimplement that.
+  / the agent (X). The technique we like: pull tree-sitter "tags" (defs/refs), rank them
+  by how central they are in the symbol graph, and pack the most relevant ones into the
+  token budget — structure-aware context instead of just nearest-embedding chunks.
 - [ ] Token accounting, history trimming/summarization, cost, in-panel model picker (K6)
 - [ ] Conversation persistence; fix that multiple agent panels collide on `agent:event`
 - [ ] OpenAI/Ollama streaming (only Anthropic streams today)
 - [ ] Later: project memory / knowledge graph (Y), multi-agent roles + voice (Z)
+
+More AI-IDE features that an editor in this category is expected to have — none started:
+
+- [ ] **Inline completion (ghost text).** The everyday "tab to accept" autocomplete as
+  you type. We have nothing here and it's the single most-used AI feature in this class
+  of editor. It's its own pipeline: decide when to fire, gather local context, generate,
+  then post-process/filter before showing.
+- [ ] **Next-edit prediction.** "Tab to jump to the next edit" — predict where you'll
+  edit next from your recent changes and offer it inline. Do it after basic completion.
+- [ ] **Context providers as a registry.** Build K2 as a pluggable provider list, not a
+  hardcoded few: file, folder, whole-codebase (semantic), symbol, git diff/commit,
+  problems, terminal, open files, docs, web/URL, clipboard, issue trackers, MCP, etc.
+  Start with the obvious ones but make adding more trivial.
+- [ ] **MCP (Model Context Protocol) support** — as both a tool source and a context
+  source. It's the emerging standard for wiring in external/internal tools; being
+  MCP-native is an enterprise integration story, not a nice-to-have.
+- [ ] **Rules / project prompt files** — a per-project file of conventions + custom
+  prompts the agent always honors. Cheap to add, big quality lift.
+- [ ] **Checkpoints / time-travel** — snapshot the workspace before an agent run so the
+  whole run can be diffed and rolled back in one move (not file-by-file undo).
+- [ ] **Governance (enterprise)** — allowed-models/tools policy, audit log export,
+  secret redaction, a no-egress "local only" mode. The trust + privacy story; see
+  `product/DIFFERENTIATION.md`.
 
 ## Platform & quality
 
