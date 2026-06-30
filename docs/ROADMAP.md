@@ -219,11 +219,15 @@ design language.
 - [x] **Accessibility baseline** — keyboard-only focus ring (`:focus-visible`), aria-labels on
       icon-only activity-bar buttons (+ toolbar role), editor textarea labelled, decorative
       canvas/minimap `aria-hidden`. ⬜ full screen-reader **editor mirror**; ⬜ panel keyboard-nav audit.
+- [x] **E2E smoke tests** (Playwright + Electron) — `e2e/smoke.spec.ts` launches the built app
+      in an isolated user-data dir and asserts: the shell boots (activity bar, status bar), the
+      command palette opens/closes via keyboard, and the secure preload bridge is present with no
+      raw-Node leak. `npm run e2e` (builds first); a CI `e2e` job runs it under xvfb.
 - [ ] **Code signing / notarization** + **auto-update** (needs certs + an update feed — release infra).
-- [ ] **E2E tests** (Playwright + Electron); crash reporting.
-- **Acceptance:** signed installer that auto-updates; green E2E smoke; basic a11y pass.
-- **Status:** the two P0 security gaps are closed and the app is cross-platform-packageable;
-  signing/auto-update/E2E remain (require certs + CI release infra).
+- [ ] crash reporting; full screen-reader editor mirror.
+- **Acceptance:** signed installer that auto-updates; green E2E smoke ✅; basic a11y pass ✅.
+- **Status:** P0 security closed, cross-platform packaging, a11y baseline, and a green E2E smoke
+  suite. Only signing/notarization + auto-update (release infra needing certs) remain.
 
 ---
 

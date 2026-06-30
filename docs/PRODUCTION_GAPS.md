@@ -99,6 +99,12 @@ security items are non-negotiable before anyone trusts this with real code.
 
 ## Changelog
 
+- **2026-06-30 (P1.7):** **E2E smoke tests.** Playwright + Electron harness (`playwright.config.ts`,
+  `e2e/smoke.spec.ts`): launches the built app in an isolated user-data dir and asserts the shell
+  boots (activity bar, status bar, `Ln 1, Col 1`), the command palette opens/closes via keyboard,
+  and the preload bridge is present with no raw-Node leak in the renderer (contextIsolation +
+  sandbox). `npm run e2e` builds then runs; a CI `e2e` job runs it under xvfb. (`launch()` scrubs
+  `ELECTRON_RUN_AS_NODE` so the GUI app starts even when a shell exports it.)
 - **2026-06-30 (P1.7):** **Ship hardening.** Closed both open P0 security items:
   **CSP** (`main/security.ts` sets a Content-Security-Policy response header — strict in prod
   with `'wasm-unsafe-eval'` for tree-sitter, dev-relaxed for Vite HMR) and the **plaintext-key
