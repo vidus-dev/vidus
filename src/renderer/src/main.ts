@@ -17,9 +17,8 @@ import { ProblemsPanel } from './workbench/problems-panel'
 import { ReferencesStore } from './services/references'
 import { ReferencesPanel } from './workbench/references-panel'
 import { parseTasks, type Task } from './services/tasks'
-import { TaskPicker } from './workbench/task-picker'
 import { parseLaunchConfigs, type LaunchConfig } from './services/launch'
-import { LaunchPicker } from './workbench/launch-picker'
+import { ListPicker } from './workbench/list-picker'
 import { SymbolsPanel } from './workbench/symbols-panel'
 import { SettingsPanel } from './workbench/settings-panel'
 import { WelcomePanel } from './workbench/welcome-panel'
@@ -926,7 +925,7 @@ async function openTaskPicker(): Promise<void> {
     toasts.info('No tasks found (add package.json scripts or a vidus.tasks.json).')
     return
   }
-  taskPicker.open(tasks)
+  taskPicker.show(tasks)
 }
 
 /** F5: start debugging the active file, or continue if already paused (Node, zero-install). */
@@ -1008,7 +1007,7 @@ async function openLaunchPicker(): Promise<void> {
     toasts.info('No launch configurations (add a vidus.launch.json with a "configurations" array).')
     return
   }
-  launchPicker.open(configs)
+  launchPicker.show(configs)
 }
 
 /** F9: toggle a breakpoint on the active editor's current line. */
@@ -1248,7 +1247,15 @@ commands.register({
   run: () => void quickOpen.toggle()
 })
 
-const taskPicker = new TaskPicker({ onPick: runTask })
+const taskPicker = new ListPicker<Task>({
+  placeholder: 'Run task…',
+  match: (t) => t.label,
+  primary: (t) => t.label,
+  secondary: (t) => `${t.source} · ${t.detail ?? t.command}`,
+  emptyNoItems: 'No tasks found',
+  emptyNoMatch: 'No matching tasks',
+  onPick: runTask
+})
 commands.register({
   id: 'tasks.run',
   title: 'Tasks: Run Task…',
@@ -1264,7 +1271,15 @@ commands.register({
   }
 })
 
-const launchPicker = new LaunchPicker({ onPick: (c) => void startLaunchConfig(c) })
+const launchPicker = new ListPicker<LaunchConfig>({
+  placeholder: 'Start configuration…',
+  match: (c) => c.name,
+  primary: (c) => c.name,
+  secondary: (c) => [c.program, ...(c.args ?? [])].join(' '),
+  emptyNoItems: 'No configurations',
+  emptyNoMatch: 'No matching configurations',
+  onPick: (c) => void startLaunchConfig(c)
+})
 commands.register({
   id: 'debug.selectConfig',
   title: 'Debug: Start Configuration…',
