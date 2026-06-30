@@ -143,11 +143,17 @@ Files: `main/lsp.ts`, `main/debug.ts`, `workbench/{problems,symbols,references,d
   F12/F2/references/format/signature-help work; Node debugging with conditional/exception
   breakpoints, watch, and launch configs. ✅
 
-### P1.5 Platform UX & shell — 🟦 PARTIAL
+### P1.5 Platform UX & shell — ✅ DONE
 
-Files: `main/index.ts` (native menu), `workbench/menu-bar.ts` (exists, partial),
-`workbench/context-menu.ts` (✅ checkmarks), `services/theme-service.ts` (✅), new
-`workbench/settings-panel.ts`, `services/keybindings.ts`(new), `workbench/notifications.ts`(new).
+Files: `main/{menu,settings}.ts`, `workbench/{context-menu,settings-panel,notifications,welcome-panel,file-icons}.ts`,
+`services/{theme-service,keybindings,settings-store}.ts`.
+
+> Acceptance met: rebindable keys (Settings panel live chord capture), reload-free theme
+> switching, toasts for errors/long tasks, right-click menus everywhere — and user prefs now
+> persist to an on-disk `settings.json`. Remaining ⬜ are stretch/polish: per-workspace
+> settings overlay, routing the editor's own text-editing keys through the keybinding service
+> (deliberately deferred — large/risky for little gain), bigger theme gallery, terminal
+> theming, walkthroughs.
 
 - [x] **Context menus** for editor (cut/copy/paste, find/replace, comment, go-to-line,
       palette) & tabs (Float, Close / Close Others / Close All) via `context-menu.ts`.
@@ -159,11 +165,13 @@ Files: `main/index.ts` (native menu), `workbench/menu-bar.ts` (exists, partial),
 - [x] **Configurable keybindings (workbench)** — `services/keybindings.ts`: normalized
       chord matcher (`eventToChord`) + chord→command map from each command's default
       `key` + extra accelerators + persisted user overrides; the global keydown handler
-      now resolves through it; palette shows shortcuts. ⬜ in-app rebinding UI; ⬜ routing
-      the editor's internal text-editing keys through it.
+      now resolves through it; palette shows shortcuts. ✅ in-app rebinding UI (Settings
+      panel, live chord capture). ⬜ (stretch) routing the editor's internal text-editing keys.
 - [x] **Settings UI** — `workbench/settings-panel.ts`: searchable Preferences dock view
       (Appearance/theme, Editor/font, Keybindings with live chord capture + reset). Open
-      with Ctrl+,. ⬜ on-disk JSON settings file (still localStorage); ⬜ per-workspace vs user.
+      with Ctrl+,. ✅ **on-disk JSON settings** (`settings.json` in userData via
+      `main/settings.ts` + `SettingsStore`; theme/font/keybindings persist there).
+      ⬜ (stretch) per-workspace vs user overlay.
 - [x] **Theme switcher** — `ThemeService` + `data-theme` CSS themes (Auto/Dark/Light/
       Midnight/Solarized Light); reload-free via the `vidus:theme` event; picker on the
       status bar, View menu, and palette. ✅ file icons (`file-icons.ts`); ⬜ bigger gallery; ⬜ terminal theming.
@@ -286,7 +294,8 @@ from `vidus.launch.json`) all landed. the **LSP status
 indicator**, **signature help**, **configurable LSP servers + idle shutdown**, the **Debug-panel
 config selector**, and the full **debugger UX** (conditional + exception breakpoints, watch
 expressions, variable-tree expansion) all landed — plus a SOLID cleanup extracting a generic
-`ListPicker<T>`. **P1.4 is DONE.** Next milestone: finish **P1.5** polish (in-app keybinding
-rebind UI, on-disk JSON settings) and **P1.6** design system toward shipping (P1.7).
+`ListPicker<T>`. **P1.4 and P1.5 are DONE** — P1.5 closed out with on-disk `settings.json`
+(theme/font/keybindings via a `SettingsStore`). Next milestone: **P1.6** design-system polish
+(pass 4) and then **P1.7** ship work (CSP, packaging, signing, E2E, a11y).
 After that, the remaining **P1.5** polish (in-app keybinding rebind UI, on-disk JSON
 settings). P1.0–P1.3 done; P1.4 + P1.5 partial.

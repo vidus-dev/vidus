@@ -72,8 +72,8 @@ security items are non-negotiable before anyone trusts this with real code.
 
 ## 🟡 P2 — Product & platform
 
-- ⬜ **No theming UI** despite "support all themes" pillar — light/dark auto-only via `prefers-color-scheme`. ([styles.css:39](../src/renderer/src/styles.css#L39))
-- ⬜ No settings/preferences panel; no keybinding customization (all hardcoded).
+- ✅ **Theming UI** — `ThemeService` + multiple `data-theme` themes, reload-free, picker on the status bar / View menu / palette.
+- ✅ Settings/preferences panel (Ctrl+,) with theme/font/keybinding rebinding; ✅ on-disk `settings.json`. ⬜ (stretch) per-workspace settings.
 - ⬜ No git/SCM integration.
 - ⬜ Explorer read-only: no create/rename/delete/move, context menu, multi-select, icons, git decorations; loses expansion state; no refresh after writes.
 - ⬜ No packaging: no electron-builder, signing, or auto-update — cannot be distributed.
@@ -99,6 +99,15 @@ security items are non-negotiable before anyone trusts this with real code.
 
 ## Changelog
 
+- **2026-06-30 (P1.5 — complete):** **On-disk settings.** User preferences (theme, editor
+  font family/size, keybinding overrides) now persist to `settings.json` in the app userData
+  dir instead of localStorage — inspectable, hand-editable, portable. New `main/settings.ts`
+  reads/writes the file; a synchronous read channel (`sendSync`) lets the renderer snapshot
+  settings at startup so the theme/font/keybinding services still construct synchronously. New
+  `SettingsStore` (renderer) is the single source of truth — typed get/set, debounced writes,
+  change events — injected into `ThemeService`, the editor font settings, and
+  `KeybindingService` (DIP; node-safe in-memory fallback keeps it unit-tested). +4 tests. With
+  this, P1.5 acceptance is met (rebindable keys, reload-free themes, toasts, context menus).
 - **2026-06-30 (P1.4 — complete):** Closed out P1.4. **Debug-panel config selector**
   (launch configs runnable from the panel). **ListPicker refactor** — Quick Open / task /
   launch pickers collapsed into one generic `ListPicker<T>` (SRP + DIP, ~300 lines of
