@@ -62,6 +62,7 @@ app.innerHTML = `
     <span class="muted" id="pos">Ln 1, Col 1</span>
     <button class="statusbar__btn" id="problems" type="button" title="Problems"></button>
     <div class="statusbar__group">
+      <span class="muted statusbar__lsp" id="lsp" title=""></span>
       <span class="muted" id="lang"></span>
       <span class="muted" id="eol"></span>
       <select id="font" class="ctl" title="Editor font"></select>
@@ -114,6 +115,31 @@ function setStatus(s: EditorStatus): void {
   posEl.textContent = text
   langEl.textContent = s.languageId
   eolEl.textContent = s.eol
+}
+
+/** Language-server status for the active editor, shown in the status bar. */
+type LspStatusState = 'none' | 'starting' | 'ready' | 'unavailable'
+const lspEl = document.getElementById('lsp')!
+function updateLspStatus(state: LspStatusState, lang: string): void {
+  switch (state) {
+    case 'ready':
+      lspEl.textContent = '● LSP'
+      lspEl.title = `Language server connected${lang ? ` (${lang})` : ''}`
+      break
+    case 'starting':
+      lspEl.textContent = '◌ LSP'
+      lspEl.title = 'Language server starting…'
+      break
+    case 'unavailable':
+      lspEl.textContent = '○ LSP'
+      lspEl.title =
+        'No language server running. Install one (e.g. typescript-language-server, pyright) for go-to-definition, references, rename, and format.'
+      break
+    default:
+      lspEl.textContent = ''
+      lspEl.title = ''
+  }
+  lspEl.classList.toggle('is-ready', state === 'ready')
 }
 
 function setWorkspaceLabel(root: string): void {
@@ -318,11 +344,18 @@ const registry: ViewRegistry = {
       const lspLang = path ? lspLanguageId(path) : ''
       const root = path ? localStorage.getItem('vidus.workspace') || fileDir(path) : ''
       let lspAvailable = false
+      let lspState: LspStatusState = 'none'
       let version = 1
       let changeTimer: number | undefined
       let diagUnsub: (() => void) | null = null
       let dirty = false
       let conflictPending = false
+
+      // Reflect this editor's language-server state into the status bar, but only
+      // while it's the active editor (each editor owns its own state).
+      const publishLsp = (): void => {
+        if (activeEditor === ed) updateLspStatus(lspState, lspLang)
+      }
 
       const persist = async (target: string): Promise<void> => {
         await fileService.writeFile(target, ed.getText())
@@ -364,6 +397,7 @@ const registry: ViewRegistry = {
           activeEditor = ed
           activeHandle = { getPath: () => path, save, saveAs }
           notifyActiveEditor()
+          publishLsp()
         },
         onModified: () => {
           dirty = true
@@ -485,10 +519,14 @@ const registry: ViewRegistry = {
               diagUnsub = lsp.onDiagnostics((p) => {
                 if (p.uri === uri) ed.setDiagnostics(p.diagnostics)
               })
+              lspState = 'starting'
+              publishLsp()
               void lsp
                 .didOpen({ uri, languageId: lspLang, root, version, text })
                 .then(({ available }) => {
                   lspAvailable = available
+                  lspState = available ? 'ready' : 'unavailable'
+                  publishLsp()
                 })
             }
           })
@@ -511,7 +549,10 @@ const registry: ViewRegistry = {
           if (uri) pathByUri.delete(uri)
           const i = editors.indexOf(ed)
           if (i >= 0) editors.splice(i, 1)
-          if (activeEditor === ed) activeEditor = editors[editors.length - 1] ?? null
+          if (activeEditor === ed) {
+            activeEditor = editors[editors.length - 1] ?? null
+            updateLspStatus('none', '') // surviving editor republishes on focus
+          }
           if (activeHandle?.getPath() === path && activeEditor !== ed) activeHandle = null
           ed.dispose()
         }

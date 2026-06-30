@@ -104,8 +104,9 @@ Files: `main/lsp.ts`, `workbench/problems-panel.ts`, `workbench/symbols-panel.ts
 - [x] **LSP go-to-definition (F12), rename (F2), format (Shift+Alt+F)** — main `lsp.ts`
       requests + mappers; pure `lang/lsp-edits.ts` applies `TextEdit[]` (open editors,
       undoable; closed files written for workspace rename). Wired to keys/palette/native
-      menu/context menu; degrades silently with no server. ⬜ signature help; ⬜ status
-      indicator; ⬜ configurable servers / idle shutdown. _(Server is a local stdio subprocess — no network/API. Optional
+      menu/context menu; degrades silently with no server. ✅ **status indicator**
+      (status-bar `● LSP` per active editor: starting/ready/unavailable, with a tooltip
+      nudging to install a server). ⬜ signature help; ⬜ configurable servers / idle shutdown. _(Server is a local stdio subprocess — no network/API. Optional
       `npm i -g typescript-language-server` / `pip install pyright`.)_
 - [x] **Task runner** — discovers npm scripts (`package.json`) + custom tasks
       (`vidus.tasks.json`) via a pure, tested `parseTasks`; a fuzzy **Run Task…** picker
@@ -267,7 +268,8 @@ main → editor → lang → workbench → tests) on `main`.
 
 **Next up (as of 2026-06-30):** ✅ **Find All References** (Shift+F12), ✅ the **task
 runner** (Run Task… / Ctrl+Shift+B), and ✅ **launch configs** (Debug: Start Configuration…
-from `vidus.launch.json`) all landed. Remaining in **P1.4**: **signature help**, an **LSP
-status indicator**, Problems integration for task output, a Debug-panel config selector.
+from `vidus.launch.json`) all landed. ✅ the **LSP status
+indicator** (status-bar `● LSP`) also landed. Remaining in **P1.4**: **signature help**,
+Problems integration for task output, a Debug-panel config selector.
 After that, the remaining **P1.5** polish (in-app keybinding rebind UI, on-disk JSON
 settings). P1.0–P1.3 done; P1.4 + P1.5 partial.

@@ -1722,6 +1722,15 @@ body {
 .statusbar__btn.has-errors {
   color: #e06c75;
 }
+.statusbar__lsp {
+  cursor: default;
+}
+.statusbar__lsp:empty {
+  display: none;
+}
+.statusbar__lsp.is-ready {
+  color: #98c379;
+}
 
 /* ── Symbols outline ── */
 .symbols {
