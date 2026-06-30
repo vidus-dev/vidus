@@ -3,8 +3,9 @@
 > The precise, self-contained plan. Written so work can resume after context is
 > lost. **Supersedes the status table in `IMPLEMENTATION_PLAN.md`** (that file is
 > historical). Companions: `ARCHITECTURE.md` (how we build — SOLID/layers),
+> `FEATURE_INVENTORY.md` (full IDE feature catalogue vs current status — the parity map),
 > `ARCHITECTURE_SEGMENTS.md` (the 23 segments A–W + AI), `PRODUCTION_GAPS.md`
-> (triage + changelog). Last updated: 2026-06-29.
+> (triage + changelog). Last updated: 2026-06-30.
 >
 > **Product decision:** build a rock-solid IDE FIRST (Phase 1), then AI (Phase 2),
 > then differentiators (Phase 3). Extensions deferred to Phase 1.5.
