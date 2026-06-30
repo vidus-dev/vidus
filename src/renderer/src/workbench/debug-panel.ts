@@ -1,4 +1,4 @@
-import { debugService, type DebugState } from '../services/debug-service'
+import { debugService, type DebugState, type DebugVariable } from '../services/debug-service'
 
 /**
  * The Debug panel: run controls, call stack, variables, and program output.
@@ -20,6 +20,14 @@ export class DebugPanel {
   private unsub: () => void
   private configs: { name: string }[] = []
   private selectedConfig = '' // '' = active file; otherwise a config name
+  // Variable-tree expansion (per-pause): which objectIds are open + their fetched children.
+  private expanded = new Set<string>()
+  private childrenCache = new Map<string, DebugVariable[]>()
+  private lastStopId = -1
+  // Watch-input draft + focus, preserved across the panel's full re-renders.
+  private watchDraft = ''
+  private watchFocused = false
+  private watchInput: HTMLInputElement | null = null
 
   constructor(
     private container: HTMLElement,
@@ -47,6 +55,14 @@ export class DebugPanel {
   }
 
   private render(): void {
+    // Drop variable-expansion state when a new pause invalidates objectIds.
+    const stop = debugService.getStopId()
+    if (stop !== this.lastStopId) {
+      this.lastStopId = stop
+      this.expanded.clear()
+      this.childrenCache.clear()
+    }
+
     const state = debugService.getState()
     this.container.replaceChildren()
     this.container.append(this.toolbar(state))
@@ -62,8 +78,16 @@ export class DebugPanel {
     this.container.append(
       this.section('Call Stack', this.callStack()),
       this.section('Variables', this.variables()),
+      this.section('Watch', this.watch()),
       this.section('Output', this.output())
     )
+
+    // Re-focus the watch input if the user was typing before this re-render.
+    if (this.watchFocused && this.watchInput) {
+      this.watchInput.focus()
+      const n = this.watchInput.value.length
+      this.watchInput.setSelectionRange(n, n)
+    }
   }
 
   private toolbar(state: DebugState): HTMLElement {
@@ -151,17 +175,98 @@ export class DebugPanel {
       list.append(this.empty('No variables.'))
       return list
     }
-    for (const v of vars) {
-      const row = el('div', 'debug__var')
-      const name = el('span', 'debug__var-name')
-      name.textContent = v.name
-      const val = el('span', 'debug__var-value')
-      val.textContent = v.value
-      val.title = v.value
-      row.append(name, val)
-      list.append(row)
-    }
+    for (const v of vars) this.renderVar(list, v, 0)
     return list
+  }
+
+  /** Render one variable row, recursing into expanded object children. */
+  private renderVar(list: HTMLElement, v: DebugVariable, depth: number): void {
+    const expandable = Boolean(v.objectId)
+    const open = expandable && this.expanded.has(v.objectId!)
+
+    const row = el('div', 'debug__var' + (expandable ? ' is-expandable' : ''))
+    row.style.paddingLeft = `${8 + depth * 12}px`
+    const twisty = el('span', 'debug__twisty')
+    twisty.textContent = expandable ? (open ? '▾' : '▸') : ''
+    const name = el('span', 'debug__var-name')
+    name.textContent = v.name
+    const val = el('span', 'debug__var-value')
+    val.textContent = v.value
+    val.title = `${v.type ? v.type + ' ' : ''}${v.value}`
+    row.append(twisty, name, val)
+    if (expandable) row.addEventListener('click', () => this.toggleVar(v.objectId!))
+    list.append(row)
+
+    if (open) {
+      const children = this.childrenCache.get(v.objectId!)
+      if (children) for (const c of children) this.renderVar(list, c, depth + 1)
+      else list.append(this.childHint(depth + 1))
+    }
+  }
+
+  /** Expand/collapse an object variable, lazily fetching its properties. */
+  private toggleVar(objectId: string): void {
+    if (this.expanded.has(objectId)) {
+      this.expanded.delete(objectId)
+      this.render()
+      return
+    }
+    this.expanded.add(objectId)
+    if (!this.childrenCache.has(objectId)) {
+      void debugService.getProperties(objectId).then((kids) => {
+        this.childrenCache.set(objectId, kids)
+        if (this.expanded.has(objectId)) this.render()
+      })
+    }
+    this.render()
+  }
+
+  private childHint(depth: number): HTMLElement {
+    const e = el('div', 'debug__var-hint')
+    e.style.paddingLeft = `${8 + depth * 12}px`
+    e.textContent = 'Loading…'
+    return e
+  }
+
+  /** Watch expressions: add/remove + values evaluated against the paused frame. */
+  private watch(): HTMLElement {
+    const wrap = el('div', 'debug__list')
+
+    const input = document.createElement('input')
+    input.className = 'debug__watch-input'
+    input.placeholder = 'Add expression…'
+    input.value = this.watchDraft
+    input.addEventListener('input', () => (this.watchDraft = input.value))
+    input.addEventListener('focus', () => (this.watchFocused = true))
+    input.addEventListener('blur', () => (this.watchFocused = false))
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        debugService.addWatch(this.watchDraft)
+        this.watchDraft = ''
+      }
+    })
+    this.watchInput = input
+    wrap.append(input)
+
+    const paused = debugService.getState() === 'paused'
+    for (const expr of debugService.getWatches()) {
+      const row = el('div', 'debug__var debug__watch')
+      const name = el('span', 'debug__var-name')
+      name.textContent = expr
+      const val = el('span', 'debug__var-value')
+      const v = debugService.watchValue(expr)
+      val.textContent = v ?? (paused ? '…' : '')
+      val.title = val.textContent
+      const rm = document.createElement('button')
+      rm.className = 'debug__watch-rm'
+      rm.type = 'button'
+      rm.textContent = '✕'
+      rm.title = 'Remove watch'
+      rm.addEventListener('click', () => debugService.removeWatch(expr))
+      row.append(name, val, rm)
+      wrap.append(row)
+    }
+    return wrap
   }
 
   private output(): HTMLElement {

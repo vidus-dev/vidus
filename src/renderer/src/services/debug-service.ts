@@ -22,6 +22,7 @@ export interface DebugVariable {
 }
 
 const BP_KEY = 'vidus.breakpoints'
+const WATCH_KEY = 'vidus.watches'
 
 class DebugService {
   private state: DebugState = 'inactive'
@@ -31,11 +32,15 @@ class DebugService {
   private output: Array<{ category: string; text: string }> = []
   private currentFile = ''
   private currentLine = -1
+  private watches: string[] = []
+  private watchValues = new Map<string, string>()
+  private stopId = 0 // bumped on each pause; lets views drop stale per-stop caches
   private listeners = new Set<() => void>()
   private unsub: (() => void) | null = null
 
   constructor() {
     this.loadBreakpoints()
+    this.loadWatches()
   }
 
   /** Wire the IPC event stream (called once from the composition root). */
@@ -58,6 +63,8 @@ class DebugService {
           const top = ev.frames[0]
           this.currentFile = top?.file ?? ''
           this.currentLine = top?.line ?? -1
+          this.stopId++
+          void this.refreshWatches() // async; emits again when values arrive
           break
         }
         case 'terminated':
@@ -103,6 +110,43 @@ class DebugService {
   /** The line currently paused on in `file` (for the editor highlight), or -1. */
   pausedLineIn(file: string): number {
     return this.state === 'paused' && this.samePath(file, this.currentFile) ? this.currentLine : -1
+  }
+  /** Monotonic id of the current pause — changes each time we stop. */
+  getStopId(): number {
+    return this.stopId
+  }
+
+  // ── watch expressions (persisted, evaluated on each pause) ──
+  getWatches(): string[] {
+    return [...this.watches]
+  }
+  /** The last evaluated value for a watch expression, or undefined. */
+  watchValue(expr: string): string | undefined {
+    return this.watchValues.get(expr)
+  }
+  addWatch(expr: string): void {
+    const e = expr.trim()
+    if (!e || this.watches.includes(e)) return
+    this.watches.push(e)
+    this.saveWatches()
+    if (this.state === 'paused') void this.refreshWatches()
+    else this.emit()
+  }
+  removeWatch(expr: string): void {
+    this.watches = this.watches.filter((w) => w !== expr)
+    this.watchValues.delete(expr)
+    this.saveWatches()
+    this.emit()
+  }
+  /** Re-evaluate every watch against the paused frame (no-op if not paused). */
+  private async refreshWatches(): Promise<void> {
+    if (this.state !== 'paused' || !this.watches.length) return
+    const pairs = await Promise.all(
+      this.watches.map(async (e) => [e, (await this.evaluate(e)) ?? '—'] as const)
+    )
+    if (this.state !== 'paused') return // resumed while awaiting
+    this.watchValues = new Map(pairs)
+    this.emit()
   }
 
   // ── breakpoints ──
@@ -166,6 +210,7 @@ class DebugService {
     this.variables = []
     this.currentFile = ''
     this.currentLine = -1
+    this.watchValues.clear()
   }
 
   private norm(p: string): string {
@@ -189,6 +234,23 @@ class DebugService {
       const obj: Record<string, number[]> = {}
       for (const [f, lines] of this.breakpoints) obj[f] = [...lines]
       localStorage.setItem(BP_KEY, JSON.stringify(obj))
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private loadWatches(): void {
+    try {
+      const raw = localStorage.getItem(WATCH_KEY)
+      const arr = raw ? (JSON.parse(raw) as unknown) : []
+      if (Array.isArray(arr)) this.watches = arr.filter((w): w is string => typeof w === 'string')
+    } catch {
+      /* ignore */
+    }
+  }
+  private saveWatches(): void {
+    try {
+      localStorage.setItem(WATCH_KEY, JSON.stringify(this.watches))
     } catch {
       /* ignore */
     }

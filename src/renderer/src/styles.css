@@ -2154,9 +2154,47 @@ body {
 }
 .debug__var-value {
   color: var(--text);
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.debug__var.is-expandable {
+  cursor: pointer;
+}
+.debug__var.is-expandable:hover {
+  background: var(--accent-soft);
+}
+.debug__twisty {
+  flex: 0 0 12px;
+  color: var(--text-muted);
+}
+.debug__var-hint {
+  padding: 2px 10px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.debug__watch-input {
+  width: calc(100% - 20px);
+  margin: 4px 10px 6px;
+  padding: 3px 6px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.debug__watch-rm {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  visibility: hidden;
+}
+.debug__watch:hover .debug__watch-rm {
+  visibility: visible;
 }
 .debug__output {
   padding: 6px 10px;
