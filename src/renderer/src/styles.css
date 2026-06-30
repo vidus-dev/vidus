@@ -2089,8 +2089,8 @@ body {
   font-size: 11.5px;
   color: var(--text-muted);
 }
-.debug__configs {
-  flex: 1;
+.debug__configs,
+.debug__exceptions {
   min-width: 0;
   margin-left: 4px;
   height: 26px;
@@ -2100,6 +2100,12 @@ body {
   border-radius: var(--radius-sm);
   font: inherit;
   font-size: 12px;
+}
+.debug__configs {
+  flex: 1;
+}
+.debug__exceptions {
+  margin-left: auto;
 }
 .debug__hint {
   padding: 16px;

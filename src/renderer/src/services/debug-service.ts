@@ -22,11 +22,23 @@ export interface DebugVariable {
 }
 
 const BP_KEY = 'vidus.breakpoints'
+const COND_KEY = 'vidus.breakpointConditions'
 const WATCH_KEY = 'vidus.watches'
+const EXC_KEY = 'vidus.exceptionMode'
+
+/** A breakpoint at a 0-based line, optionally conditional (a JS expression). */
+export interface BreakpointSpec {
+  line: number
+  condition?: string
+}
+
+export type ExceptionMode = 'none' | 'uncaught' | 'all'
 
 class DebugService {
   private state: DebugState = 'inactive'
   private breakpoints = new Map<string, Set<number>>()
+  private conditions = new Map<string, Map<number, string>>() // file → line → condition
+  private exceptionMode: ExceptionMode = 'none'
   private frames: DebugFrame[] = []
   private variables: DebugVariable[] = []
   private output: Array<{ category: string; text: string }> = []
@@ -41,6 +53,7 @@ class DebugService {
   constructor() {
     this.loadBreakpoints()
     this.loadWatches()
+    this.loadExceptionMode()
   }
 
   /** Wire the IPC event stream (called once from the composition root). */
@@ -154,23 +167,77 @@ class DebugService {
     return [...(this.breakpoints.get(this.norm(file)) ?? [])].sort((a, b) => a - b)
   }
 
+  /** The condition on a breakpoint, or undefined for an unconditional one. */
+  conditionFor(file: string, line: number): string | undefined {
+    return this.conditions.get(this.norm(file))?.get(line)
+  }
+
   toggleBreakpoint(file: string, line: number): void {
     const key = this.norm(file)
     const set = this.breakpoints.get(key) ?? new Set<number>()
-    if (set.has(line)) set.delete(line)
-    else set.add(line)
+    if (set.has(line)) {
+      set.delete(line)
+      this.conditions.get(key)?.delete(line) // a removed breakpoint loses its condition
+    } else {
+      set.add(line)
+    }
     if (set.size) this.breakpoints.set(key, set)
-    else this.breakpoints.delete(key)
+    else {
+      this.breakpoints.delete(key)
+      this.conditions.delete(key)
+    }
+    this.pushBreakpoints(file, key)
+  }
+
+  /** Set (or clear, with an empty string) the condition on a breakpoint at `line`. */
+  setBreakpointCondition(file: string, line: number, condition: string): void {
+    const key = this.norm(file)
+    const set = this.breakpoints.get(key) ?? new Set<number>()
+    set.add(line) // adding a condition implies a breakpoint
+    this.breakpoints.set(key, set)
+    const cond = condition.trim()
+    const cmap = this.conditions.get(key) ?? new Map<number, string>()
+    if (cond) cmap.set(line, cond)
+    else cmap.delete(line)
+    if (cmap.size) this.conditions.set(key, cmap)
+    else this.conditions.delete(key)
+    this.pushBreakpoints(file, key)
+  }
+
+  /** Persist breakpoints, push them live if a session is running, and notify. */
+  private pushBreakpoints(file: string, key: string): void {
     this.saveBreakpoints()
-    // Push live if a session is running.
-    if (this.isActive()) void window.vidus?.debug.setBreakpoints(file, [...set])
+    if (this.isActive()) void window.vidus?.debug.setBreakpoints(file, this.bpListFor(key))
+    this.emit()
+  }
+
+  /** Structured breakpoint list (line + optional condition) for a normalized key. */
+  private bpListFor(key: string): BreakpointSpec[] {
+    const set = this.breakpoints.get(key) ?? new Set<number>()
+    const cmap = this.conditions.get(key)
+    return [...set]
+      .sort((a, b) => a - b)
+      .map((line) => {
+        const condition = cmap?.get(line)
+        return condition ? { line, condition } : { line }
+      })
+  }
+
+  // ── exception breakpoints ──
+  getExceptionMode(): ExceptionMode {
+    return this.exceptionMode
+  }
+  setExceptionMode(mode: ExceptionMode): void {
+    this.exceptionMode = mode
+    this.saveExceptionMode()
+    if (this.isActive()) void window.vidus?.debug.setPauseOnExceptions(mode)
     this.emit()
   }
 
   // ── controls ──
   async start(file: string, cwd: string, args: string[] = []): Promise<void> {
-    const bp: Record<string, number[]> = {}
-    for (const [f, lines] of this.breakpoints) bp[f] = [...lines]
+    const bp: Record<string, BreakpointSpec[]> = {}
+    for (const key of this.breakpoints.keys()) bp[key] = this.bpListFor(key)
     this.output = []
     this.state = 'running'
     this.emit()
@@ -225,6 +292,13 @@ class DebugService {
       const raw = localStorage.getItem(BP_KEY)
       const obj = raw ? (JSON.parse(raw) as Record<string, number[]>) : {}
       for (const [f, lines] of Object.entries(obj)) this.breakpoints.set(f, new Set(lines))
+      const rawCond = localStorage.getItem(COND_KEY)
+      const cond = rawCond ? (JSON.parse(rawCond) as Record<string, Record<string, string>>) : {}
+      for (const [f, byLine] of Object.entries(cond)) {
+        const cmap = new Map<number, string>()
+        for (const [line, expr] of Object.entries(byLine)) cmap.set(Number(line), expr)
+        if (cmap.size) this.conditions.set(f, cmap)
+      }
     } catch {
       /* ignore */
     }
@@ -234,6 +308,25 @@ class DebugService {
       const obj: Record<string, number[]> = {}
       for (const [f, lines] of this.breakpoints) obj[f] = [...lines]
       localStorage.setItem(BP_KEY, JSON.stringify(obj))
+      const cond: Record<string, Record<string, string>> = {}
+      for (const [f, cmap] of this.conditions) {
+        if (!cmap.size) continue
+        cond[f] = {}
+        for (const [line, expr] of cmap) cond[f][line] = expr
+      }
+      localStorage.setItem(COND_KEY, JSON.stringify(cond))
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private loadExceptionMode(): void {
+    const v = localStorage.getItem(EXC_KEY)
+    if (v === 'none' || v === 'uncaught' || v === 'all') this.exceptionMode = v
+  }
+  private saveExceptionMode(): void {
+    try {
+      localStorage.setItem(EXC_KEY, this.exceptionMode)
     } catch {
       /* ignore */
     }

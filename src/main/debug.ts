@@ -20,14 +20,22 @@ interface Session {
   pending: Map<number, { resolve: (v: CdpResult) => void; reject: (e: unknown) => void }>
   /** CDP scriptId → file path (from Debugger.scriptParsed). */
   scripts: Map<string, string>
-  /** Desired breakpoints by file path → 0-based line numbers. */
-  breakpoints: Map<string, number[]>
+  /** Desired breakpoints by file path → 0-based lines with optional conditions. */
+  breakpoints: Map<string, Breakpoint[]>
   topFrameId: string | null
+}
+
+/** A breakpoint at a 0-based line, optionally conditional (a JS expression). */
+interface Breakpoint {
+  line: number
+  condition?: string
 }
 
 type CdpResult = Record<string, unknown>
 
 let session: Session | null = null
+// Desired pause-on-exceptions mode; persists across sessions, applied on connect.
+let exceptionMode: 'none' | 'uncaught' | 'all' = 'none'
 
 function send(win: BrowserWindow | null, event: unknown): void {
   win?.webContents.send('debug:event', event)
@@ -169,20 +177,28 @@ function describeValue(v: {
 
 // ── Session lifecycle ─────────────────────────────────────────────────────────
 
+/** Register one breakpoint (with optional condition) via CDP. */
+async function setBreakpointByUrl(file: string, bp: Breakpoint): Promise<void> {
+  const params: Record<string, unknown> = {
+    url: pathToFileURL(file).href,
+    lineNumber: bp.line,
+    columnNumber: 0
+  }
+  if (bp.condition) params.condition = bp.condition
+  try {
+    await cdp('Debugger.setBreakpointByUrl', params)
+  } catch {
+    /* ignore individual failures */
+  }
+}
+
 async function applyBreakpoints(): Promise<void> {
   const s = session
   if (!s) return
   // Naive but correct: re-set everything. (V8 keeps prior ids; for simplicity we
   // rely on a fresh setBreakpointByUrl per desired line each apply.)
-  for (const [file, lines] of s.breakpoints) {
-    const url = pathToFileURL(file).href
-    for (const line of lines) {
-      try {
-        await cdp('Debugger.setBreakpointByUrl', { url, lineNumber: line, columnNumber: 0 })
-      } catch {
-        /* ignore individual failures */
-      }
-    }
+  for (const [file, list] of s.breakpoints) {
+    for (const bp of list) await setBreakpointByUrl(file, bp)
   }
 }
 
@@ -199,7 +215,7 @@ function connect(getWindow: () => BrowserWindow | null, wsUrl: string): void {
       try {
         await cdp('Runtime.enable')
         await cdp('Debugger.enable')
-        await cdp('Debugger.setPauseOnExceptions', { state: 'none' })
+        await cdp('Debugger.setPauseOnExceptions', { state: exceptionMode })
         await applyBreakpoints()
         send(getWindow(), { type: 'started' })
         // Let the script run; it will stop at break-on-entry or the first breakpoint.
@@ -213,7 +229,12 @@ function connect(getWindow: () => BrowserWindow | null, wsUrl: string): void {
 
 function startSession(
   getWindow: () => BrowserWindow | null,
-  payload: { file: string; cwd: string; breakpoints: Record<string, number[]>; args?: string[] }
+  payload: {
+    file: string
+    cwd: string
+    breakpoints: Record<string, Breakpoint[]>
+    args?: string[]
+  }
 ): { ok: boolean; error?: string } {
   stopSession() // only one at a time
 
@@ -229,8 +250,8 @@ function startSession(
     return { ok: false, error: String(err) }
   }
 
-  const bp = new Map<string, number[]>()
-  for (const [file, lines] of Object.entries(payload.breakpoints)) bp.set(file, lines)
+  const bp = new Map<string, Breakpoint[]>()
+  for (const [file, list] of Object.entries(payload.breakpoints)) bp.set(file, list)
 
   session = {
     proc,
@@ -300,18 +321,19 @@ export function registerDebug(getWindow: () => BrowserWindow | null): void {
 
   ipcMain.handle(
     'debug:setBreakpoints',
-    async (_e, { file, lines }: { file: string; lines: number[] }) => {
+    async (_e, { file, breakpoints }: { file: string; breakpoints: Breakpoint[] }) => {
       if (!session) return
-      session.breakpoints.set(file, lines)
+      session.breakpoints.set(file, breakpoints)
       // Re-apply just this file's breakpoints live.
-      const url = pathToFileURL(file).href
-      for (const line of lines) {
-        try {
-          await cdp('Debugger.setBreakpointByUrl', { url, lineNumber: line, columnNumber: 0 })
-        } catch {
-          /* ignore */
-        }
-      }
+      for (const bp of breakpoints) await setBreakpointByUrl(file, bp)
+    }
+  )
+
+  ipcMain.handle(
+    'debug:setPauseOnExceptions',
+    (_e, { state }: { state: 'none' | 'uncaught' | 'all' }) => {
+      exceptionMode = state
+      return cdp('Debugger.setPauseOnExceptions', { state }).catch(() => {})
     }
   )
 

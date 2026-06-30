@@ -1077,6 +1077,22 @@ commands.register({
   run: () => toggleBreakpointAtCaret()
 })
 commands.register({
+  id: 'debug.conditionalBreakpoint',
+  title: 'Debug: Add Conditional Breakpoint…',
+  run: () => {
+    const path = activeHandle?.getPath()
+    if (!path || !activeEditor) {
+      toasts.info('Open a file to set a breakpoint.')
+      return
+    }
+    const line = activeEditor.caretLine()
+    const existing = debugService.conditionFor(path, line) ?? ''
+    const condition = window.prompt('Breakpoint condition (JavaScript expression):', existing)
+    if (condition === null) return // cancelled
+    debugService.setBreakpointCondition(path, line, condition)
+  }
+})
+commands.register({
   id: 'view.debug',
   title: 'View: Debug',
   run: () => dock.focusOrOpenView('debug', 'Debug')

@@ -145,7 +145,32 @@ export class DebugPanel {
       status.textContent = paused ? 'Paused' : 'Running…'
       bar.append(status)
     }
+
+    bar.append(this.exceptionControl())
     return bar
+  }
+
+  /** Pause-on-exceptions selector (none / uncaught / all), persisted in debugService. */
+  private exceptionControl(): HTMLElement {
+    const select = document.createElement('select')
+    select.className = 'debug__exceptions'
+    select.title = 'Pause on exceptions'
+    const modes: { value: 'none' | 'uncaught' | 'all'; label: string }[] = [
+      { value: 'none', label: 'Exceptions: Off' },
+      { value: 'uncaught', label: 'Exceptions: Uncaught' },
+      { value: 'all', label: 'Exceptions: All' }
+    ]
+    for (const m of modes) {
+      const opt = document.createElement('option')
+      opt.value = m.value
+      opt.textContent = m.label
+      select.append(opt)
+    }
+    select.value = debugService.getExceptionMode()
+    select.addEventListener('change', () =>
+      debugService.setExceptionMode(select.value as 'none' | 'uncaught' | 'all')
+    )
+    return select
   }
 
   private callStack(): HTMLElement {

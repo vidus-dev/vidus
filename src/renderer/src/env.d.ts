@@ -68,7 +68,7 @@ interface VidusApi {
     start(payload: {
       file: string
       cwd: string
-      breakpoints: Record<string, number[]>
+      breakpoints: Record<string, { line: number; condition?: string }[]>
       args?: string[]
     }): Promise<{ ok: boolean; error?: string }>
     stop(): Promise<void>
@@ -77,7 +77,8 @@ interface VidusApi {
     stepInto(): Promise<void>
     stepOut(): Promise<void>
     pause(): Promise<void>
-    setBreakpoints(file: string, lines: number[]): Promise<void>
+    setBreakpoints(file: string, breakpoints: { line: number; condition?: string }[]): Promise<void>
+    setPauseOnExceptions(state: 'none' | 'uncaught' | 'all'): Promise<void>
     getProperties(objectId: string): Promise<VidusDebugVariable[]>
     evaluate(expression: string): Promise<string | null>
     onEvent(cb: (ev: VidusDebugEvent) => void): () => void

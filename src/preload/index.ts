@@ -76,7 +76,7 @@ const api = {
     start: (payload: {
       file: string
       cwd: string
-      breakpoints: Record<string, number[]>
+      breakpoints: Record<string, { line: number; condition?: string }[]>
       args?: string[]
     }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('debug:start', payload),
     stop: (): Promise<void> => ipcRenderer.invoke('debug:stop'),
@@ -85,8 +85,10 @@ const api = {
     stepInto: (): Promise<void> => ipcRenderer.invoke('debug:stepInto'),
     stepOut: (): Promise<void> => ipcRenderer.invoke('debug:stepOut'),
     pause: (): Promise<void> => ipcRenderer.invoke('debug:pause'),
-    setBreakpoints: (file: string, lines: number[]): Promise<void> =>
-      ipcRenderer.invoke('debug:setBreakpoints', { file, lines }),
+    setBreakpoints: (file: string, breakpoints: { line: number; condition?: string }[]): Promise<void> =>
+      ipcRenderer.invoke('debug:setBreakpoints', { file, breakpoints }),
+    setPauseOnExceptions: (state: 'none' | 'uncaught' | 'all'): Promise<void> =>
+      ipcRenderer.invoke('debug:setPauseOnExceptions', { state }),
     getProperties: (objectId: string): Promise<unknown[]> =>
       ipcRenderer.invoke('debug:getProperties', { objectId }),
     evaluate: (expression: string): Promise<string | null> =>
