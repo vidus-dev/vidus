@@ -15,6 +15,71 @@
 
 ---
 
+## Release milestones (what actually ships, when)
+
+The phases below (1/2/3) are how we *build*; this is how we *ship*. They overlap —
+we're deep into "engine" and starting to think about the first real release.
+
+### v0.1 — internal alpha (basically ready now)
+
+The goal is dogfooding, not the public. What we have is enough: it builds installers
+for all three OSes, boots, edits, has LSP nav, a Node debugger, terminals, tasks, the
+dock. To actually hand it to a few people we need:
+
+- [ ] An app icon (`build/icon.*`) — cosmetic but it looks unfinished without one
+- [ ] A build people can run past the OS warnings — either sign it, or ship unsigned
+      with clear "it's unsigned" instructions (fine for a handful of testers)
+- [ ] One honest crash-hunting pass on real repos (the on-disk log helps here)
+
+That's days of work, mostly the icon + a signing decision. This release does **not**
+have Git or AI — so it's "a promising editor," not "the product." Set expectations
+accordingly.
+
+### v0.2 — private beta (the first release that *means* something)
+
+This is the bar for "someone could actually use it for a day." It needs the missing
+IDE basics plus the first real slice of the AI story:
+
+- [ ] **Git / source control** — SCM panel, gutter diff, a real **diff viewer**, stage/
+      unstage/discard, commit, branch switch, push/pull. (The diff viewer is the keystone —
+      the AI editor reuses it, so this isn't throwaway.)
+- [ ] **Find in files** — project-wide search + replace.
+- [ ] **AI chat with the codebase (K1)** + **@-context (K2)** + **multi-file diff edits
+      (K3)** — the core loop: ask, get an answer grounded in the repo, apply edits you
+      review as diffs. Reuses the Git diff viewer.
+- [ ] **Signed installers + icons + auto-update live** — a real tagged `v0.2.0` release.
+
+Rough order: Git+diff first, then find-in-files (cheap), then the AI slice on top of the
+diff viewer, then signing/release. This is the milestone to aim the next stretch of work at.
+
+### v0.3 — public beta (the daily-driver AI editor)
+
+The AI stops being "a chat panel" and becomes the reason to use Vidus:
+
+- [ ] **Inline completion (ghost text)** + **next-edit prediction** — the everyday magic
+- [ ] **Code intelligence index (X)** — semantic + structural context so answers are good
+- [ ] **Inline Ctrl+K (K4)** and **agent mode (K5)** (run tests → fix → repeat)
+- [ ] Editor depth that people notice missing: **code actions**, folding, snippets
+- [ ] Perf work as files grow: **piece-table buffer**, worker-thread tokenize
+
+### v1.0 — the differentiators are true
+
+The "AI you can trust near production" pitch is fully real:
+
+- [ ] Persistent **project memory + knowledge graph (Y)**, **verification-first** agents,
+      **checkpoints/time-travel**, **governance / local-only mode**
+- [ ] **Multi-agent workflows (Z)**
+- [ ] **Extensions API (Phase 1.5)**, onboarding, docs, and a stability/perf hardening pass
+
+### The short answer to "is it ready?"
+
+Ready to hand to a few testers as an unsigned alpha: yes, after an icon + a signing
+call. Ready as a release that represents the product (AI-native, trustworthy): not
+until **v0.2** — Git, find-in-files, and the chat→context→diff-edit slice. That's the
+next concrete target.
+
+---
+
 ## 0. Snapshot — what's DONE as of 2026-06-14
 
 - **Foundations (pre-existing):** electron-vite + TS strict; secure window
